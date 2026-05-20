@@ -5,85 +5,91 @@
 {% block meta_description %}See Pabulib statistics across participatory budgeting datasets, including files, countries, cities, votes, projects, and budgets.{% endblock %}
 
 {% block body %}
-<section class="max-w-4xl mx-auto px-4">
+<section class="max-w-6xl mx-auto px-5 sm:px-4">
   <div class="flex justify-center">
-    <div class="w-full max-w-4xl bg-white rounded-lg shadow-lg p-4 sm:p-8 mt-8 mb-32">
-      <h1 class="text-3xl font-bold text-slate-800 mb-6">Statistics</h1>
+    <div class="w-full sm:bg-white sm:rounded-lg sm:shadow-lg py-8 sm:p-8 sm:mt-8 mb-24 sm:mb-32">
+      <div class="mb-8 px-1 sm:px-0">
+        <p class="text-sm font-semibold uppercase tracking-wide text-indigo-600">Pabulib overview</p>
+        <h1 class="text-4xl font-bold text-slate-900 mt-2">Statistics</h1>
+      </div>
 
-  <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-    <div class="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
-      <div class="text-4xl font-bold text-slate-800 mb-1">{{ formatted.files }}</div>
-      <div class="text-gray-600 text-sm">Files</div>
-    </div>
-    <div class="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
-      <div class="text-4xl font-bold text-slate-800 mb-1">{{ formatted.countries }}</div>
-      <div class="text-gray-600 text-sm">Countries</div>
-    </div>
-    <div class="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
-      <div class="text-4xl font-bold text-slate-800 mb-1">{{ formatted.cities }}</div>
-      <div class="text-gray-600 text-sm">Cities</div>
-    </div>
-    <div class="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
-      <div class="text-4xl font-bold text-slate-800 mb-1">{{ formatted.projects }}</div>
-      <div class="text-gray-600 text-sm">Projects</div>
-    </div>
-    <div class="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
-      <div class="text-4xl font-bold text-slate-800 mb-1">{{ formatted.votes }}</div>
-      <div class="text-gray-600 text-sm">Votes</div>
-    </div>
-    <div class="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
-  <div class="text-4xl font-bold text-slate-800 mb-1">{{ formatted.selected }}</div>
-  <div class="text-gray-600 text-sm">Projects selected</div>
-    </div>
-    <div class="col-span-full">
-      <div class="bg-gray-50 rounded-lg border border-gray-200 p-6">
-        <div class="flex justify-between items-center flex-wrap gap-4">
-          <div>
-            <div class="font-semibold text-gray-800 text-lg">Budgets by currency</div>
-            <div class="text-sm text-gray-600 mt-1">Sum of file budgets per currency</div>
-          </div>
-          <div class="flex flex-wrap gap-3">
-            {% for b in budgets_list %}
-            <span class="inline-flex items-center px-3 py-2 rounded-md bg-white border border-gray-300 shadow-sm">
-              <span class="font-semibold text-slate-800">{{ b.currency }}</span>
-              <span class="ml-2 text-gray-700">{{ b.amount }}</span>
-            </span>
-            {% endfor %}
-          </div>
+      <div class="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-6 max-w-2xl lg:max-w-none mx-auto">
+        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+          <div class="text-sm font-semibold text-slate-500">Files</div>
+          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.files }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+          <div class="text-sm font-semibold text-slate-500">Countries</div>
+          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.countries }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+          <div class="text-sm font-semibold text-slate-500">Cities</div>
+          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.cities }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+          <div class="text-sm font-semibold text-slate-500">Projects</div>
+          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.projects }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+          <div class="text-sm font-semibold text-slate-500">Votes</div>
+          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.votes }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+          <div class="text-sm font-semibold text-slate-500">Selected</div>
+          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.selected }}</div>
         </div>
       </div>
-    </div>
-  </div>
 
-  <div class="grid grid-cols-1 gap-6">
-    <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
-      <div class="bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Files per year</div>
-      <div class="p-4"><canvas id="chartYear" class="h-52"></canvas></div>
-    </div>
-    <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
-      <div class="bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Vote types</div>
-      <div class="p-4"><canvas id="chartTypes" class="h-64"></canvas></div>
-    </div>
-    <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
-      <div class="bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Votes by country</div>
-      <div class="p-4"><canvas id="chartVotesCountry" class="h-72"></canvas></div>
-    </div>
-    <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
-      <div class="bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700 flex items-center justify-between">
-        <span>Budget by country</span>
-        <select id="currencySelect" class="text-xs px-2 py-1 border border-gray-300 rounded bg-white w-auto"></select>
+      <div class="mb-8">
+        <div class="sm:bg-slate-50 sm:rounded-lg sm:border sm:border-slate-200 sm:p-5">
+          <div class="flex items-start justify-between gap-4 mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Countries in the library</h2>
+              <p class="text-sm text-slate-600 mt-1">Coverage by files, cities, and votes.</p>
+            </div>
+          </div>
+          <div id="countryStrip" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+        </div>
       </div>
-      <div class="p-4"><canvas id="chartBudgetCountry" class="h-72"></canvas></div>
-    </div>
-    <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
-      <div class="bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Top cities by votes</div>
-      <div class="p-4"><canvas id="chartTopCities" class="h-72"></canvas></div>
-    </div>
-    <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
-      <div class="bg-gray-200 px-4 py-3 text-sm font-medium text-gray-700">Votes vs Projects (per dataset)</div>
-      <div class="p-4"><canvas id="chartVotesProjects" class="h-80"></canvas></div>
-    </div>
-  </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">Files per year</h2>
+          </div>
+          <div class="p-3 sm:p-5 h-72"><canvas id="chartYear"></canvas></div>
+        </div>
+        <div class="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">Vote types</h2>
+          </div>
+          <div class="p-3 sm:p-5 h-72"><canvas id="chartTypes"></canvas></div>
+        </div>
+        <div class="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">Votes by country</h2>
+          </div>
+          <div class="p-3 sm:p-5 h-80"><canvas id="chartVotesCountry"></canvas></div>
+        </div>
+        <div class="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">Budget totals by currency</h2>
+          </div>
+          <div class="p-3 sm:p-5 h-80"><canvas id="chartBudgetCurrency"></canvas></div>
+        </div>
+        <div class="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden lg:col-span-2">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">Top cities by votes</h2>
+          </div>
+          <div class="p-3 sm:p-5 h-96"><canvas id="chartTopCities"></canvas></div>
+        </div>
+        <div class="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden lg:col-span-2">
+          <div class="px-5 py-4 border-b border-slate-200">
+            <h2 class="text-base font-bold text-slate-900">Votes vs projects per dataset</h2>
+          </div>
+          <div class="p-3 sm:p-5 h-96"><canvas id="chartVotesProjects"></canvas></div>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -98,6 +104,8 @@
 
   const seriesColor = 'rgba(79, 70, 229, 0.75)';
   const seriesBorderColor = 'rgb(79, 70, 229)';
+  const accentColor = 'rgba(14, 165, 233, 0.68)';
+  const accentBorderColor = 'rgb(2, 132, 199)';
   const scatterColor = 'rgba(14, 116, 144, 0.72)';
   const scatterBorderColor = 'rgba(14, 116, 144, 1)';
 
@@ -118,14 +126,19 @@
   }
 
   function axisTicks(callback) {
-    return {
+    const ticks = {
       font: { size: 10 },
-      color: '#475569',
-      callback
+      color: '#475569'
     };
+    if (callback) ticks.callback = callback;
+    return ticks;
   }
 
-  function commonBarOptions({ horizontal = false, xTickFormatter, yTickFormatter } = {}) {
+  function categoryTick(value) {
+    return this.getLabelForValue ? this.getLabelForValue(value) : value;
+  }
+
+  function commonBarOptions({ horizontal = false, xTickFormatter, yTickFormatter, xTitle, yTitle } = {}) {
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -143,11 +156,13 @@
         x: {
           beginAtZero: true,
           grid: { color: 'rgba(148, 163, 184, 0.18)' },
+          title: { display: Boolean(xTitle), text: xTitle, font: { size: 11, weight: '600' }, color: '#64748b' },
           ticks: axisTicks(xTickFormatter)
         },
         y: {
           beginAtZero: true,
           grid: { color: horizontal ? 'rgba(148, 163, 184, 0.08)' : 'rgba(148, 163, 184, 0.18)' },
+          title: { display: Boolean(yTitle), text: yTitle, font: { size: 11, weight: '600' }, color: '#64748b' },
           ticks: axisTicks(yTickFormatter)
         }
       }
@@ -158,23 +173,100 @@
     return new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
   }
 
+  function fullNumber(value) {
+    return new Intl.NumberFormat('en').format(value || 0);
+  }
+
+  function countryFlag(label) {
+    const normalized = String(label || '').trim().toLowerCase();
+    const map = {
+      at: '🇦🇹', austria: '🇦🇹',
+      cz: '🇨🇿', czechia: '🇨🇿', 'czech republic': '🇨🇿',
+      ch: '🇨🇭', switzerland: '🇨🇭',
+      de: '🇩🇪', germany: '🇩🇪',
+      es: '🇪🇸', spain: '🇪🇸',
+      fr: '🇫🇷', france: '🇫🇷',
+      hu: '🇭🇺', hungary: '🇭🇺',
+      it: '🇮🇹', italy: '🇮🇹',
+      nl: '🇳🇱', netherlands: '🇳🇱',
+      pl: '🇵🇱', poland: '🇵🇱', polska: '🇵🇱',
+      pt: '🇵🇹', portugal: '🇵🇹',
+      sk: '🇸🇰', slovakia: '🇸🇰',
+      us: '🇺🇸', usa: '🇺🇸', 'united states': '🇺🇸',
+      worldwide: '🌐',
+    };
+    return map[normalized] || '◇';
+  }
+
+  function countryLabel(label) {
+    return `${countryFlag(label)} ${label}`;
+  }
+
+  function splitPlaceLabel(label) {
+    const parts = String(label || '').split(' – ');
+    if (parts.length < 2) {
+      return { country: '', city: String(label || '') };
+    }
+    return { country: parts[0], city: parts.slice(1).join(' – ') };
+  }
+
+  (function renderCountryStrip(){
+    const wrap = document.getElementById('countryStrip');
+    if (!wrap) return;
+    const countries = statsSeries.countries_summary || [];
+    if (!countries.length) {
+      wrap.innerHTML = '<div class="text-sm text-slate-500">No country data available.</div>';
+      return;
+    }
+    wrap.innerHTML = countries.map((country) => `
+      <div class="bg-white border border-slate-200 rounded-lg px-4 py-3">
+        <div class="flex items-center gap-3">
+          <span class="text-2xl leading-none">${countryFlag(country.label)}</span>
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 truncate">${country.label}</div>
+            <div class="text-xs text-slate-500">${fullNumber(country.votes)} votes</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+          <div class="rounded bg-slate-50 px-2 py-1">
+            <div class="text-sm font-bold text-slate-900">${fullNumber(country.files)}</div>
+            <div class="text-[11px] text-slate-500">files</div>
+          </div>
+          <div class="rounded bg-slate-50 px-2 py-1">
+            <div class="text-sm font-bold text-slate-900">${fullNumber(country.cities)}</div>
+            <div class="text-[11px] text-slate-500">cities</div>
+          </div>
+          <div class="rounded bg-slate-50 px-2 py-1">
+            <div class="text-sm font-bold text-slate-900">${compactNumber(country.projects)}</div>
+            <div class="text-[11px] text-slate-500">projects</div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  })();
+
   // Files per year (bar)
   (function(){
     const ctx = document.getElementById('chartYear');
-  const labels = statsSeries.files_per_year.map(d => d.label);
-  const data = statsSeries.files_per_year.map(d => d.value);
+    const labels = statsSeries.files_per_year.map(d => String(d.label));
+    const data = statsSeries.files_per_year.map(d => d.value);
     new Chart(ctx, {
       type: 'bar',
-      data: { labels, datasets: [{ data, backgroundColor: seriesColor, borderColor: seriesBorderColor, borderWidth: 1, borderRadius: 6, maxBarThickness: 32 }] },
-      options: commonBarOptions({ yTickFormatter: (value) => compactNumber(value) })
+      data: { labels, datasets: [{ data, backgroundColor: seriesColor, borderColor: seriesBorderColor, borderWidth: 1, borderRadius: 6, maxBarThickness: 36 }] },
+      options: commonBarOptions({
+        xTickFormatter: categoryTick,
+        yTickFormatter: (value) => compactNumber(value),
+        xTitle: 'Year',
+        yTitle: 'Files'
+      })
     });
   })();
 
   // Vote types (doughnut)
   (function(){
     const ctx = document.getElementById('chartTypes');
-  const labels = statsSeries.vote_types.map(d => d.label);
-  const data = statsSeries.vote_types.map(d => d.value);
+    const labels = statsSeries.vote_types.map(d => d.label);
+    const data = statsSeries.vote_types.map(d => d.value);
     new Chart(ctx, {
       type: 'doughnut',
       data: { labels, datasets: [{ data, backgroundColor: mkColors(data.length) }] },
@@ -206,59 +298,74 @@
   // Votes by country (horizontal bar)
   ;(function(){
     const ctx = document.getElementById('chartVotesCountry');
-  const labels = statsSeries.votes_per_country.map(d => d.label);
-  const data = statsSeries.votes_per_country.map(d => d.value);
+    const labels = statsSeries.votes_per_country.map(d => countryLabel(d.label));
+    const data = statsSeries.votes_per_country.map(d => d.value);
     new Chart(ctx, {
       type: 'bar',
       data: { labels, datasets: [{ data, backgroundColor: seriesColor, borderColor: seriesBorderColor, borderWidth: 1, borderRadius: 6, maxBarThickness: 28 }] },
-      options: commonBarOptions({ horizontal: true, xTickFormatter: (value) => compactNumber(value) })
+      options: commonBarOptions({
+        horizontal: true,
+        xTickFormatter: (value) => compactNumber(value),
+        yTickFormatter: categoryTick,
+        xTitle: 'Votes'
+      })
     });
   })();
 
-  // Budget by country (horizontal bar) with currency selector
+  // Budgets by currency (horizontal bar)
   ;(function(){
-    const ctx = document.getElementById('chartBudgetCountry');
-    const sel = document.getElementById('currencySelect');
-    const currencies = statsSeries.available_currencies || [];
-    currencies.forEach(c => {
-      const opt = document.createElement('option');
-      opt.value = c;
-      opt.textContent = c;
-      sel.appendChild(opt);
-    });
-    const pick = currencies[0] || '—';
-    sel.value = pick;
-    const datasetFor = (cur) => {
-      const arr = (statsSeries.budget_per_country_by_currency && statsSeries.budget_per_country_by_currency[cur]) || [];
-      return {
-        labels: arr.map(d => d.label),
-        data: arr.map(d => d.value)
-      };
-    };
-    let base = datasetFor(pick);
-    const chart = new Chart(ctx, {
+    const ctx = document.getElementById('chartBudgetCurrency');
+    const rows = statsSeries.budgets_by_currency || [];
+    const labels = rows.map(d => d.label === '—' ? 'Unknown currency' : d.label);
+    const data = rows.map(d => d.value);
+    new Chart(ctx, {
       type: 'bar',
-      data: { labels: base.labels, datasets: [{ data: base.data, backgroundColor: seriesColor, borderColor: seriesBorderColor, borderWidth: 1, borderRadius: 6, maxBarThickness: 28 }] },
-      options: commonBarOptions({ horizontal: true, xTickFormatter: (value) => compactNumber(value) })
-    });
-    sel.addEventListener('change', () => {
-      const cur = sel.value;
-      const ds = datasetFor(cur);
-      chart.data.labels = ds.labels;
-      chart.data.datasets[0].data = ds.data;
-      chart.update();
+      data: { labels, datasets: [{ data, backgroundColor: accentColor, borderColor: accentBorderColor, borderWidth: 1, borderRadius: 6, maxBarThickness: 30 }] },
+      options: commonBarOptions({
+        horizontal: true,
+        xTickFormatter: (value) => compactNumber(value),
+        yTickFormatter: categoryTick,
+        xTitle: 'Budget total'
+      })
     });
   })();
 
   // Top cities by votes (bar)
   (function(){
     const ctx = document.getElementById('chartTopCities');
-  const labels = statsSeries.top_cities_by_votes.map(d => d.label);
-  const data = statsSeries.top_cities_by_votes.map(d => d.value);
+    const rows = statsSeries.top_cities_by_votes.map((d) => ({
+      ...d,
+      ...splitPlaceLabel(d.label)
+    }));
+    const labels = rows.map(d => d.city);
+    const data = rows.map(d => d.value);
     new Chart(ctx, {
       type: 'bar',
-      data: { labels, datasets: [{ data, backgroundColor: seriesColor, borderColor: seriesBorderColor, borderWidth: 1, borderRadius: 6, maxBarThickness: 32 }] },
-      options: commonBarOptions({ yTickFormatter: (value) => compactNumber(value) })
+      data: { labels, datasets: [{ data, backgroundColor: seriesColor, borderColor: seriesBorderColor, borderWidth: 1, borderRadius: 6, maxBarThickness: 28 }] },
+      options: {
+        ...commonBarOptions({
+        horizontal: true,
+        xTickFormatter: (value) => compactNumber(value),
+        yTickFormatter: categoryTick,
+        xTitle: 'Votes'
+        }),
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+            padding: 10,
+            titleFont: { size: 11, weight: '600' },
+            bodyFont: { size: 11 },
+            callbacks: {
+              title: (items) => {
+                const row = rows[items[0]?.dataIndex] || {};
+                return row.country ? `${row.city}, ${row.country}` : row.city || '';
+              },
+              label: (context) => `${fullNumber(context.parsed.x)} votes`
+            }
+          }
+        }
+      }
     });
   })();
 

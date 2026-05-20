@@ -1672,6 +1672,9 @@ def aggregate_statistics_cached() -> Tuple[Dict[str, Any], Dict[str, Any]]:
         votes_by_country: Dict[str, int] = {}
         budget_by_country: Dict[str, int] = {}
         budget_by_country_by_currency: Dict[str, Dict[str, int]] = {}
+        country_files: Dict[str, int] = {}
+        country_cities: Dict[str, set[str]] = {}
+        country_projects: Dict[str, int] = {}
         vote_types: Dict[str, int] = {}
         votes_by_city: Dict[str, int] = {}
         votes_projects_scatter: List[Dict[str, Any]] = []
@@ -1711,6 +1714,10 @@ def aggregate_statistics_cached() -> Tuple[Dict[str, Any], Dict[str, Any]]:
                 by_year[str(year)] = by_year.get(str(year), 0) + 1
             if country:
                 votes_by_country[country] = votes_by_country.get(country, 0) + num_votes
+                country_files[country] = country_files.get(country, 0) + 1
+                country_projects[country] = country_projects.get(country, 0) + num_projects
+                if city:
+                    country_cities.setdefault(country, set()).add(city)
                 if isinstance(budget, int):
                     budget_by_country[country] = (
                         budget_by_country.get(country, 0) + budget
@@ -1762,6 +1769,25 @@ def aggregate_statistics_cached() -> Tuple[Dict[str, Any], Dict[str, Any]]:
         },
         "available_currencies": sorted(
             list(budget_by_currency_total.keys()), key=lambda s: (s == "—", s)
+        ),
+        "budgets_by_currency": sorted(
+            [{"label": k, "value": v} for k, v in budget_by_currency_total.items()],
+            key=lambda d: d["value"],
+            reverse=True,
+        ),
+        "countries_summary": sorted(
+            [
+                {
+                    "label": country,
+                    "files": country_files.get(country, 0),
+                    "cities": len(country_cities.get(country, set())),
+                    "projects": country_projects.get(country, 0),
+                    "votes": votes_by_country.get(country, 0),
+                }
+                for country in country_files
+            ],
+            key=lambda d: d["votes"],
+            reverse=True,
         ),
         "vote_types": sorted(
             [{"label": k, "value": v} for k, v in vote_types.items()],
