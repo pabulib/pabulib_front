@@ -177,29 +177,39 @@
     return new Intl.NumberFormat('en').format(value || 0);
   }
 
-  function countryFlag(label) {
+  function countryCode(label) {
     const normalized = String(label || '').trim().toLowerCase();
     const map = {
-      at: '🇦🇹', austria: '🇦🇹',
-      cz: '🇨🇿', czechia: '🇨🇿', 'czech republic': '🇨🇿',
-      ch: '🇨🇭', switzerland: '🇨🇭',
-      de: '🇩🇪', germany: '🇩🇪',
-      es: '🇪🇸', spain: '🇪🇸',
-      fr: '🇫🇷', france: '🇫🇷',
-      hu: '🇭🇺', hungary: '🇭🇺',
-      it: '🇮🇹', italy: '🇮🇹',
-      nl: '🇳🇱', netherlands: '🇳🇱',
-      pl: '🇵🇱', poland: '🇵🇱', polska: '🇵🇱',
-      pt: '🇵🇹', portugal: '🇵🇹',
-      sk: '🇸🇰', slovakia: '🇸🇰',
-      us: '🇺🇸', usa: '🇺🇸', 'united states': '🇺🇸',
-      worldwide: '🌐',
+      at: 'at', austria: 'at',
+      cz: 'cz', czechia: 'cz', 'czech republic': 'cz',
+      ch: 'ch', switzerland: 'ch',
+      de: 'de', germany: 'de',
+      es: 'es', spain: 'es',
+      fr: 'fr', france: 'fr',
+      hu: 'hu', hungary: 'hu',
+      it: 'it', italy: 'it',
+      nl: 'nl', netherlands: 'nl',
+      pl: 'pl', poland: 'pl', polska: 'pl',
+      pt: 'pt', portugal: 'pt',
+      sk: 'sk', slovakia: 'sk',
+      us: 'us', usa: 'us', 'united states': 'us',
+      ca: 'ca', canada: 'ca',
     };
-    return map[normalized] || '◇';
+    return map[normalized] || null;
+  }
+
+  function countryFlag(label) {
+    const code = countryCode(label);
+    if (code) {
+      return `<img src="https://flagcdn.com/24x18/${code}.png" srcset="https://flagcdn.com/48x36/${code}.png 2x" width="24" height="18" alt="${String(label || '').trim()}" style="display:inline-block;vertical-align:middle;">`;
+    }
+    const normalized = String(label || '').trim().toLowerCase();
+    if (normalized === 'worldwide') return '🌐';
+    return '';
   }
 
   function countryLabel(label) {
-    return `${countryFlag(label)} ${label}`;
+    return `${String(label || '').trim()}`;
   }
 
   function splitPlaceLabel(label) {
@@ -221,7 +231,7 @@
     wrap.innerHTML = countries.map((country) => `
       <div class="bg-white border border-slate-200 rounded-lg px-4 py-3">
         <div class="flex items-center gap-3">
-          <span class="text-2xl leading-none">${countryFlag(country.label)}</span>
+          <span class="leading-none flex-shrink-0">${countryFlag(country.label)}</span>
           <div class="min-w-0">
             <div class="font-bold text-slate-900 truncate">${country.label}</div>
             <div class="text-xs text-slate-500">${fullNumber(country.votes)} votes</div>

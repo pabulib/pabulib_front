@@ -37,6 +37,9 @@ except Exception:  # pragma: no cover
     _sa_load_only = None  # type: ignore
 
 
+import logging
+_logger = logging.getLogger(__name__)
+
 _TILES_CACHE: Optional[List[Dict[str, Any]]] = None
 _COMMENTS_CACHE: Optional[
     Tuple[
