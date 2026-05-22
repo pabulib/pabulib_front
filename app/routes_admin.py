@@ -990,6 +990,69 @@ def _tmp_public_marker_path(name: str) -> Path:
     return _tmp_upload_dir() / f".{name}.public.json"
 
 
+def _is_visible_tmp_pb(path: Path, tmp_dir: Path) -> bool:
+    """Return true only for complete waiting-room datasets.
+
+    Uploaders should write into hidden/non-.pb staging names and atomically
+    rename to the final .pb name only after the full payload is present.
+    """
+    name = path.name
+    if (
+        name.startswith(".")
+        or name.startswith("temp_")
+        or not name.endswith(".pb")
+        or not is_safe_regular_file(path, tmp_dir)
+    ):
+        return False
+    return True
+
+
+def _iter_tmp_pb_files(tmp_dir: Path | None = None) -> list[Path]:
+    tmp_dir = tmp_dir or _tmp_upload_dir()
+    return [
+        p for p in sorted(tmp_dir.glob("*.pb")) if _is_visible_tmp_pb(p, tmp_dir)
+    ]
+
+
+def _canonical_name_from_tile(tile: dict, fallback_name: str) -> str:
+    webpage_name = (tile.get("webpage_name") or "").strip()
+    return normalize_storage_filename(
+        f"{webpage_name}.pb" if webpage_name else fallback_name,
+        fallback_stem=Path(fallback_name).stem or "file",
+    )
+
+
+def _move_tmp_sidecar(old_name: str, new_name: str, suffix: str) -> None:
+    old_path = _tmp_upload_dir() / f".{old_name}.{suffix}"
+    new_path = _tmp_upload_dir() / f".{new_name}.{suffix}"
+    try:
+        if old_path.exists() and not new_path.exists():
+            old_path.replace(new_path)
+    except Exception:
+        current_app.logger.warning(
+            "Could not rename waiting-room sidecar %s to %s",
+            old_path,
+            new_path,
+        )
+
+
+def _canonicalize_tmp_pb_file(path: Path, tile: dict, tmp_dir: Path) -> Path:
+    canonical_name = _canonical_name_from_tile(tile, path.name)
+    if not canonical_name or canonical_name == path.name:
+        return path
+
+    target = tmp_dir / canonical_name
+    if target.exists() or target.is_symlink():
+        return path
+
+    path.replace(target)
+    _move_tmp_sidecar(path.name, canonical_name, "validation.json")
+    _move_tmp_sidecar(path.name, canonical_name, "public.json")
+    tile["file_name"] = canonical_name
+    tile["path"] = str(target)
+    return target
+
+
 def _load_tmp_validation_cache(file_path: Path) -> Optional[Dict[str, Any]]:
     validation_cache_path = _tmp_validation_cache_path(file_path.name)
     try:
@@ -1028,11 +1091,10 @@ def _extract_deletion_timestamp(file_path: str) -> Optional[datetime]:
 def _list_tmp_tiles() -> list[dict]:
     tmp_dir = _tmp_upload_dir()
     tiles: list[dict] = []
-    for p in sorted(tmp_dir.glob("*.pb")):
-        if not is_safe_regular_file(p, tmp_dir):
-            continue
+    for p in _iter_tmp_pb_files(tmp_dir):
         try:
             t = _parse_pb_to_tile(p)
+            p = _canonicalize_tmp_pb_file(p, t, tmp_dir)
             tile_data = _format_preview_tile(t)
             # Add upload date
             tile_data["upload_date"] = datetime.fromtimestamp(p.stat().st_mtime).strftime(
@@ -1259,11 +1321,14 @@ def upload_tiles_post():
 
     # Build a map of existing temp files by webpage_name for duplicate checking
     existing_temp_files = {}  # webpage_name -> filename
-    for existing_file in tmp_dir.glob("*.pb"):
-        if not is_safe_regular_file(existing_file, tmp_dir):
-            continue
+    for existing_file in _iter_tmp_pb_files(tmp_dir):
         try:
             tile_data = _parse_pb_to_tile(existing_file)
+            existing_file = _canonicalize_tmp_pb_file(
+                existing_file,
+                tile_data,
+                tmp_dir,
+            )
             existing_webpage_name = (tile_data.get("webpage_name") or "").strip()
             if existing_webpage_name:
                 existing_temp_files[existing_webpage_name] = existing_file.name
@@ -1299,9 +1364,10 @@ def upload_tiles_post():
                 }
             )
             continue
+        temp_save_path: Path | None = None
         try:
             # Save to a temporary location first to parse and get webpage_name
-            temp_save_path = tmp_dir / f"temp_{fname}"
+            temp_save_path = tmp_dir / f".incoming_{uuid.uuid4().hex}.tmp"
             f.save(str(temp_save_path))
 
             file_ok, file_error = inspect_uploaded_file(temp_save_path)
@@ -1384,14 +1450,7 @@ def upload_tiles_post():
                 )
                 continue
 
-            # Use webpage_name as the target filename if available, otherwise use original filename
-            # IMPORTANT: sanitize to avoid slashes and invalid path characters
-            if uploaded_webpage_name:
-                target_fname = f"{uploaded_webpage_name}.pb"
-            else:
-                target_fname = fname
-            # Ensure the target file name is safe for filesystem usage
-            target_fname = normalize_storage_filename(target_fname) or normalize_storage_filename(fname)
+            target_fname = _canonical_name_from_tile(uploaded_tile, fname)
 
             target = tmp_dir / target_fname
             if target.exists() and target.is_symlink():
@@ -1489,8 +1548,11 @@ def upload_tiles_post():
             )
         except Exception as e:
             # Clean up temp file if it still exists
-            temp_save_path = tmp_dir / f"temp_{fname}"
-            temp_save_path.unlink(missing_ok=True)
+            if temp_save_path is not None:
+                try:
+                    temp_save_path.unlink(missing_ok=True)
+                except Exception:
+                    pass
             results.append(
                 {
                     "ok": False,
@@ -1512,7 +1574,7 @@ def upload_tiles_post():
     if request.headers.get("X-Requested-With") == "fetch" or request.is_json:
         # Recompute remaining capacity after saves
         try:
-            new_existing_count = sum(1 for _ in _tmp_upload_dir().glob("*.pb"))
+            new_existing_count = len(_iter_tmp_pb_files())
         except Exception:
             new_existing_count = len(tiles)
         return jsonify(
@@ -1593,6 +1655,10 @@ def upload_tiles_ingest():
             )
         )
 
+    canonical_name = _canonical_name_from_tile(tile_preview, name)
+    if not canonical_name or "/" in canonical_name or ".." in canonical_name:
+        abort(400, description="Unsafe canonical filename.")
+
     group_key = _build_group_key(
         tile_preview.get("country") or "",
         tile_preview.get("unit") or "",
@@ -1633,7 +1699,7 @@ def upload_tiles_ingest():
     # Move into pb_files and ingest into DB
     dest_dir = _pb_folder()
     dest_dir.mkdir(parents=True, exist_ok=True)
-    target = dest_dir / name
+    target = dest_dir / canonical_name
     if target.exists() and target.is_symlink():
         abort(400, description="Unsafe destination path.")
     # If there is a current record matching the same webpage_name, archive its file first
@@ -1723,7 +1789,8 @@ def upload_tiles_ingest():
     log_security_event(
         logger,
         "admin_upload_ingested",
-        name=name,
+        name=canonical_name,
+        original_name=name if name != canonical_name else None,
         admin_user_id=session.get("admin_user_id"),
         remote_addr=get_remote_address(),
     )
@@ -1794,7 +1861,7 @@ def upload_tiles_ingest():
                 )
 
             rec = PBFile(
-                file_name=name,
+                file_name=canonical_name,
                 path=str(target),
                 country=country,
                 unit=unit,
@@ -1830,13 +1897,13 @@ def upload_tiles_ingest():
                 ingested_at=now,
                 first_ingested_at=first_ingested_at,
                 is_first_addition=pb_service.compute_is_first_addition(
-                    s, name, webpage_name
+                    s, canonical_name, webpage_name
                 ),
                 is_current=True,
                 supersedes_id=supersedes_id,
                 group_key=group_key,
                 search_text_norm=pb_service.build_pbfile_search_text_norm(
-                    name,
+                    canonical_name,
                     webpage_name,
                     description,
                     country,
@@ -1979,30 +2046,34 @@ def upload_tiles_ingest():
     try:
         with get_session() as s:
             new_file = s.query(PBFile).filter(
-                PBFile.file_name == name,
+                PBFile.file_name == canonical_name,
                 PBFile.is_current == True
             ).first()
             if new_file and target.exists():
-                logger.debug("Pre-computing visualization for %s", name)
+                logger.debug("Pre-computing visualization for %s", canonical_name)
                 get_or_compute_visualization_data(
                     file_id=new_file.id,
-                    filename=name,
+                    filename=canonical_name,
                     file_path=target,
                     file_mtime=file_mtime,
                     session=s,
                 )
-                logger.debug("Visualization computed for %s", name)
+                logger.debug("Visualization computed for %s", canonical_name)
     except Exception as e:
         # Non-fatal - visualization will be computed on first view
-        logger.warning("Failed to pre-compute visualization for %s: %s", name, e)
+        logger.warning(
+            "Failed to pre-compute visualization for %s: %s",
+            canonical_name,
+            e,
+        )
 
     # If called via fetch, return JSON ok; otherwise redirect with a message
     if request.headers.get("X-Requested-With") == "fetch" or request.is_json:
-        return jsonify({"ok": True, "message": f"Uploaded {name}."})
+        return jsonify({"ok": True, "message": f"Uploaded {canonical_name}."})
     return redirect(
         url_for(
             "admin.upload_tiles",
-            message=f"Uploaded {name}.",
+            message=f"Uploaded {canonical_name}.",
             success=1,
         )
     )

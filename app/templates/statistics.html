@@ -5,6 +5,51 @@
 {% block meta_description %}See Pabulib statistics across participatory budgeting datasets, including files, countries, cities, votes, projects, and budgets.{% endblock %}
 
 {% block body %}
+<style>
+  .stats-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .stats-summary-card {
+    min-width: 0;
+  }
+
+  .stats-summary-value {
+    font-size: clamp(1.75rem, 7vw, 2.25rem);
+    white-space: nowrap;
+  }
+
+  .stats-summary-value-wide {
+    font-size: clamp(1.5rem, 6vw, 2rem);
+  }
+
+  @media (min-width: 768px) {
+    .stats-summary-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .stats-summary-value {
+      font-size: 2.25rem;
+    }
+
+    .stats-summary-value-wide {
+      font-size: clamp(1.7rem, 4vw, 2.25rem);
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .stats-summary-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .stats-summary-value-wide {
+      font-size: clamp(1.45rem, 1.6vw, 1.75rem);
+    }
+  }
+</style>
+
 <section class="max-w-6xl mx-auto px-5 sm:px-4">
   <div class="flex justify-center">
     <div class="w-full sm:bg-white sm:rounded-lg sm:shadow-lg py-8 sm:p-8 sm:mt-8 mb-24 sm:mb-32">
@@ -13,30 +58,30 @@
         <h1 class="text-4xl font-bold text-slate-900 mt-2">Statistics</h1>
       </div>
 
-      <div class="grid grid-cols-2 lg:grid-cols-6 gap-3 mb-6 max-w-2xl lg:max-w-none mx-auto">
-        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+      <div class="stats-summary-grid mb-6">
+        <div class="stats-summary-card bg-slate-50 rounded-lg p-4 border border-slate-200 text-center overflow-hidden">
           <div class="text-sm font-semibold text-slate-500">Files</div>
-          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.files }}</div>
+          <div class="stats-summary-value leading-none font-bold text-slate-900 mt-3 tabular-nums">{{ formatted.files }}</div>
         </div>
-        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+        <div class="stats-summary-card bg-slate-50 rounded-lg p-4 border border-slate-200 text-center overflow-hidden">
           <div class="text-sm font-semibold text-slate-500">Countries</div>
-          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.countries }}</div>
+          <div class="stats-summary-value leading-none font-bold text-slate-900 mt-3 tabular-nums">{{ formatted.countries }}</div>
         </div>
-        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+        <div class="stats-summary-card bg-slate-50 rounded-lg p-4 border border-slate-200 text-center overflow-hidden">
           <div class="text-sm font-semibold text-slate-500">Cities</div>
-          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.cities }}</div>
+          <div class="stats-summary-value leading-none font-bold text-slate-900 mt-3 tabular-nums">{{ formatted.cities }}</div>
         </div>
-        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
-          <div class="text-sm font-semibold text-slate-500">Projects</div>
-          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.projects }}</div>
-        </div>
-        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+        <div class="stats-summary-card bg-slate-50 rounded-lg p-4 border border-slate-200 text-center overflow-hidden">
           <div class="text-sm font-semibold text-slate-500">Votes</div>
-          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.votes }}</div>
+          <div class="stats-summary-value stats-summary-value-wide leading-none font-bold text-slate-900 mt-3 tabular-nums">{{ formatted.votes }}</div>
         </div>
-        <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center">
+        <div class="stats-summary-card bg-slate-50 rounded-lg p-4 border border-slate-200 text-center overflow-hidden">
+          <div class="text-sm font-semibold text-slate-500">Projects</div>
+          <div class="stats-summary-value leading-none font-bold text-slate-900 mt-3 tabular-nums">{{ formatted.projects }}</div>
+        </div>
+        <div class="stats-summary-card bg-slate-50 rounded-lg p-4 border border-slate-200 text-center overflow-hidden">
           <div class="text-sm font-semibold text-slate-500">Selected</div>
-          <div class="text-[clamp(1.75rem,7vw,2.25rem)] lg:text-3xl leading-none font-bold text-slate-900 mt-3 whitespace-nowrap tabular-nums">{{ formatted.selected }}</div>
+          <div class="stats-summary-value leading-none font-bold text-slate-900 mt-3 tabular-nums">{{ formatted.selected }}</div>
         </div>
       </div>
 
@@ -230,7 +275,7 @@
     }
     wrap.innerHTML = countries.map((country) => `
       <div class="bg-white border border-slate-200 rounded-lg px-4 py-3">
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 pl-2">
           <span class="leading-none flex-shrink-0">${countryFlag(country.label)}</span>
           <div class="min-w-0">
             <div class="font-bold text-slate-900 truncate">${country.label}</div>
