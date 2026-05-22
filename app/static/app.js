@@ -32,6 +32,7 @@
   }
   const selectAll = $('#selectAll');
   const downloadBtn = $('#downloadBtn');
+  const searchClearBtn = $('#searchClear');
   const filtersPanel = document.getElementById('filtersPanel');
   const openFiltersBtn = document.getElementById('openFilters');
   const closeFiltersBtn = document.getElementById('closeFilters');
@@ -134,6 +135,11 @@
     if (drawerClear) {
       drawerClear.textContent = n > 0 ? `Clear all filters (${n})` : 'Clear all filters';
     }
+  }
+
+  function updateSearchClearButton() {
+    if (!searchClearBtn || !filters.search) return;
+    searchClearBtn.hidden = !filters.search.value;
   }
 
   function updateDrawerFooter() {
@@ -440,6 +446,7 @@
     };
 
     set(filters.search, 'search');
+    updateSearchClearButton();
     set(filters.country, 'country');
     if (filters.city) {
       const cityFromUrl = params.get('city');
@@ -701,6 +708,7 @@
   function updateFilters() {
     updateFilterAvailability();
     updateFilterBadge();
+    updateSearchClearButton();
     fetchTiles(true);
   }
 
@@ -731,10 +739,20 @@
       });
   }
 
+  if (searchClearBtn && filters.search) {
+      searchClearBtn.addEventListener('click', () => {
+          filters.search.value = '';
+          updateSearchClearButton();
+          updateFilters();
+          filters.search.focus();
+      });
+  }
+
   if (document.getElementById('filtersClear')) {
       document.getElementById('filtersClear').addEventListener('click', () => {
           // Reset all filters
           if (filters.search) filters.search.value = '';
+          updateSearchClearButton();
           if (filters.country) filters.country.value = '';
           // ... reset others ...
           // For brevity, just reload page or reset manually
@@ -1443,6 +1461,7 @@
         }
         updateFilterAvailability();
         updateFilterBadge();
+        updateSearchClearButton();
         updateDrawerFooter();
 
         // Collapse info-panel to icon-only when scrolled down
