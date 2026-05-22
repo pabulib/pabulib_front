@@ -10,11 +10,47 @@
   <div class="pv-topbar">
     <div class="pv-hero-copy">
       <h1 class="pv-title">{{ preview_title }}</h1>
-      <div class="pv-file-subtitle">{{ filename }}</div>
+      <div class="pv-file-subtitle">
+        <span>{{ filename }}</span>
+        {% if version_history and version_history.total_versions == 1 and version_history.selected %}
+        <span class="pv-version-inline">Version: v1 · {{ version_history.selected.inline_label }}</span>
+        {% elif version_history and version_history.total_versions > 1 and version_history.selected %}
+        <details class="pv-version-menu">
+          <summary class="pv-version-inline pv-version-inline-clickable">
+            <span>Version: v{{ version_history.selected_version }} · {{ version_history.selected.inline_label }}</span>
+            <span class="pv-version-inline-chevron" aria-hidden="true"></span>
+          </summary>
+          <div class="pv-version-popover">
+            {% for item in version_history.rows %}
+            <div class="pv-version-row {{ 'active' if item.is_shown else '' }}">
+              <div class="pv-version-mark">v{{ item.version }}</div>
+              <div class="pv-version-main">
+                <div class="pv-version-range">
+                  {{ item.valid_from }} until {{ item.valid_to }}
+                </div>
+                <div class="pv-version-meta">
+                  {{ item.num_projects or 0 }} projects · {{ item.num_votes or 0 }} votes · file mtime {{ item.file_mtime }}
+                </div>
+              </div>
+              <div class="pv-version-actions">
+                {% if item.is_current %}<span class="pv-version-current-mini">current</span>{% endif %}
+                {% if item.is_shown %}
+                <span class="pv-version-badge">shown</span>
+                {% else %}
+                <a class="pv-version-link" href="{{ url_for('main.preview_file', filename=filename, version=item.version) }}">View</a>
+                {% endif %}
+                <a class="pv-version-link" href="{{ url_for('main.download_version', file_id=item.id) }}">Download</a>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </details>
+        {% endif %}
+      </div>
     </div>
     <div class="pv-top-actions">
       <a class="pv-top-link" href="{{ url_for('main.home') }}">← Back to search</a>
-      <a class="pv-btn pv-btn-top" href="{{ url_for('main.download', filename=filename) }}">
+      <a class="pv-btn pv-btn-top" href="{{ url_for('main.download_version', file_id=version_history.selected.id) if version_history and version_history.selected else url_for('main.download', filename=filename) }}">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Download
       </a>
@@ -35,6 +71,13 @@
       <span class="pv-stat-lbl">votes</span>
     </div>
   </div>
+
+  {% if version_history.selected and not version_history.selected.is_current %}
+  <div class="pv-archive-warning">
+    You are previewing archived version v{{ version_history.selected_version }}. The current version is v{{ version_history.current_version }}.
+    <a href="{{ url_for('main.preview_file', filename=filename) }}">Open current version</a>
+  </div>
+  {% endif %}
 
   <div class="pv-tabs" role="tablist" aria-label="Preview sections">
     <button class="pv-tab-btn active" id="pv-tab-data" type="button" role="tab" aria-selected="true" aria-controls="pv-panel-data" onclick="pvSwitchTab('preview')">File Preview</button>
@@ -344,7 +387,16 @@ html,body.preview{overflow-x:hidden;}
 /* Header card */
 .pv-hero-copy{min-width:0;flex:1 1 auto;}
 .pv-title{font-size:36px;font-weight:800;color:#1e293b;word-break:break-word;margin:0;line-height:1.1;letter-spacing:-.03em;}
-.pv-file-subtitle{margin-top:6px;font-size:14px;color:#94a3b8;word-break:break-all;}
+.pv-file-subtitle{margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:#94a3b8;word-break:break-all;}
+.pv-version-inline{display:inline-flex;align-items:center;max-width:100%;border-radius:999px;padding:4px 8px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:800;line-height:1.25;word-break:normal;white-space:normal;}
+.pv-version-menu{position:relative;display:inline-flex;z-index:20;}
+.pv-version-menu summary{list-style:none;}
+.pv-version-menu summary::-webkit-details-marker{display:none;}
+.pv-version-inline-clickable{gap:7px;cursor:pointer;transition:background .15s,color .15s;}
+.pv-version-inline-clickable:hover{background:#e2e8f0;color:#334155;}
+.pv-version-inline-chevron{width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .18s ease;margin-top:-3px;}
+.pv-version-menu[open] .pv-version-inline-chevron{transform:rotate(225deg);margin-top:3px;}
+.pv-version-popover{position:absolute;top:calc(100% + 8px);left:0;width:min(760px,calc(100vw - 48px));max-width:calc(100vw - 48px);display:grid;gap:8px;padding:12px;border:1px solid #dbe3ee;border-radius:14px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.16);z-index:30;}
 .pv-stats{display:flex;align-items:flex-end;justify-content:center;gap:72px;padding:8px 6px 18px;}
 .pv-stats-hero{flex-wrap:wrap;}
 .pv-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:180px;padding:0;background:transparent;border:none;border-radius:0;}
@@ -358,6 +410,20 @@ html,body.preview{overflow-x:hidden;}
 .pv-tab-btn:hover{background:#cbd5e1;}
 .pv-tab-btn.active{background:#0f172a;color:#fff;}
 .pv-tab-panel[hidden]{display:none;}
+
+/* Version history */
+.pv-version-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;}
+.pv-version-row.active{border-color:#93c5fd;background:#eff6ff;}
+.pv-version-mark{font-size:13px;font-weight:900;color:#334155;}
+.pv-version-range{font-size:14px;font-weight:700;color:#1e293b;}
+.pv-version-meta{margin-top:3px;font-size:12px;color:#64748b;}
+.pv-version-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.pv-version-badge{border-radius:999px;padding:4px 8px;background:#0f172a;color:#fff;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;}
+.pv-version-current-mini{border-radius:999px;padding:4px 8px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;}
+.pv-version-link{border-radius:999px;padding:5px 9px;background:#fff;border:1px solid #cbd5e1;color:#334155;font-size:12px;font-weight:800;text-decoration:none;}
+.pv-version-link:hover{background:#f8fafc;border-color:#94a3b8;}
+.pv-archive-warning{margin:0 6px 16px;padding:14px 16px;border:1px solid #fca5a5;border-radius:14px;background:#fef2f2;color:#991b1b;font-size:14px;font-weight:700;line-height:1.5;}
+.pv-archive-warning a{color:#7f1d1d;text-decoration:underline;text-underline-offset:3px;}
 
 /* Checker */
 .pv-checker-card{padding:18px;}
@@ -493,6 +559,8 @@ html,body.preview{overflow-x:hidden;}
   .pv-btn-top{width:100%;justify-content:center;}
   .pv-title{font-size:24px;}
   .pv-file-subtitle{font-size:13px;}
+  .pv-version-menu{position:static;}
+  .pv-version-popover{left:10px;right:10px;width:auto;top:auto;margin-top:34px;}
   .pv-btn{justify-content:center;}
   .pv-stats{justify-content:center;gap:28px;padding:6px 0 12px;}
   .pv-stat{min-width:120px;flex:0 1 auto;}
@@ -504,6 +572,9 @@ html,body.preview{overflow-x:hidden;}
   .pv-checker-counts{width:100%;}
   .pv-tabs{padding:0 0 14px;}
   .pv-tab-btn{flex:1 1 calc(50% - 6px);justify-content:center;}
+  .pv-version-row{grid-template-columns:38px minmax(0,1fr);align-items:start;}
+  .pv-version-actions{grid-column:2;justify-content:flex-start;}
+  .pv-archive-warning{margin-left:0;margin-right:0;}
   .pv-compare-card{padding:16px;}
   .pv-compare-title{font-size:22px;}
   .pv-beta-banner{flex-direction:column;}

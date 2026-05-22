@@ -78,6 +78,8 @@ from .utils.filename_normalization import normalize_storage_filename
 from .utils.formatting import format_int as _format_int
 from .utils.load_pb_file import parse_pb_lines
 from .utils.pb_utils import parse_comments_from_meta as _parse_comments_from_meta
+from .utils.pb_utils import pb_depreciated_folder as _pb_depreciated_folder
+from .utils.pb_utils import pb_folder as _pb_folder
 from .utils.pb_utils import parse_pb_to_tile as _parse_pb_to_tile
 from .utils.security import log_security_event as _log_security_event
 from .utils.upload_security import (
@@ -1819,6 +1821,18 @@ def download(filename: str):
     return send_file(path, as_attachment=True)
 
 
+@bp.route("/download-version/<int:file_id>")
+def download_version(file_id: int):
+    with get_session() as s:
+        row = s.query(PBFile).filter(PBFile.id == file_id).one_or_none()
+        if row is None:
+            abort(404)
+        path = Path(row.path)
+        if not _is_safe_pb_record_path(path):
+            abort(404)
+        return send_file(path, as_attachment=True, download_name=row.file_name)
+
+
 @bp.post("/download-selected")
 def download_selected():
     use_permanent_link = _wants_permanent_link()
@@ -2692,19 +2706,135 @@ def _load_checker_validation_payload(
         return None
 
 
+def _is_safe_pb_record_path(path: Path) -> bool:
+    return _is_safe_regular_file(path, _pb_folder()) or _is_safe_regular_file(
+        path, _pb_depreciated_folder()
+    )
+
+
+def _format_version_datetime(value: Optional[datetime]) -> str:
+    if not value:
+        return "unknown"
+    return value.strftime("%d/%m/%Y %H:%M UTC")
+
+
+def _build_file_version_history(
+    s, current_row: PBFile, selected_version: Optional[int] = None
+) -> Dict[str, Any]:
+    versions = [current_row]
+    seen_ids = {current_row.id}
+    next_id = current_row.supersedes_id
+
+    while next_id:
+        prev = s.query(PBFile).filter(PBFile.id == next_id).one_or_none()
+        if prev is None or prev.id in seen_ids:
+            break
+        versions.append(prev)
+        seen_ids.add(prev.id)
+        next_id = prev.supersedes_id
+
+    related_filters = [PBFile.file_name == current_row.file_name]
+    if current_row.webpage_name:
+        related_filters.append(PBFile.webpage_name == current_row.webpage_name)
+    if related_filters:
+        from sqlalchemy import or_
+
+        related_rows = (
+            s.query(PBFile)
+            .filter(or_(*related_filters))
+            .order_by(PBFile.ingested_at.asc(), PBFile.id.asc())
+            .all()
+        )
+        for row in related_rows:
+            if row.id in seen_ids:
+                continue
+            versions.append(row)
+            seen_ids.add(row.id)
+
+    versions = list(reversed(versions))
+    versions.sort(
+        key=lambda row: (
+            row.ingested_at or datetime.min,
+            row.id or 0,
+        )
+    )
+    rows: List[Dict[str, Any]] = []
+    current_version = len(versions)
+    selected_record = current_row
+    selected_version_number = current_version
+
+    for idx, rec in enumerate(versions, start=1):
+        next_rec = versions[idx] if idx < len(versions) else None
+        valid_from = rec.ingested_at
+        valid_to = next_rec.ingested_at if next_rec else None
+        is_current = rec.id == current_row.id
+        is_shown = bool(selected_version == idx) if selected_version else is_current
+        if is_current:
+            current_version = idx
+        if is_shown:
+            selected_record = rec
+            selected_version_number = idx
+        rows.append(
+            {
+                "version": idx,
+                "id": rec.id,
+                "file_name": rec.file_name,
+                "is_current": is_current,
+                "is_shown": is_shown,
+                "valid_from": _format_version_datetime(valid_from),
+                "valid_to": _format_version_datetime(valid_to) if valid_to else "now",
+                "inline_label": (
+                    f"since {_format_version_datetime(valid_from)}"
+                    if is_current
+                    else f"until {_format_version_datetime(valid_to)}"
+                ),
+                "ingested_at": _format_version_datetime(rec.ingested_at),
+                "file_mtime": _format_version_datetime(rec.file_mtime),
+                "num_projects": rec.num_projects,
+                "num_votes": rec.num_votes,
+                "quality": rec.quality,
+            }
+        )
+
+    if selected_version and not any(row["version"] == selected_version for row in rows):
+        abort(404)
+
+    selected_row = rows[selected_version_number - 1] if rows else None
+    return {
+        "current_version": current_version,
+        "selected_version": selected_version_number,
+        "total_versions": len(rows),
+        "rows": list(reversed(rows)),
+        "selected": selected_row,
+        "selected_record": selected_record,
+    }
+
+
 @bp.route("/preview/<path:filename>")
 def preview_file(filename: str):
     # Validate and locate file
     if not _is_safe_filename(filename):
         abort(400, description="Invalid filename")
+    requested_version_raw = (request.args.get("version") or "").strip()
+    requested_version: Optional[int] = None
+    if requested_version_raw:
+        try:
+            requested_version = int(requested_version_raw)
+        except ValueError:
+            abort(400, description="Invalid version")
+        if requested_version < 1:
+            abort(400, description="Invalid version")
+
     with get_session() as s:
-        file_row = (
+        current_row = (
             s.query(PBFile)
             .filter(PBFile.file_name == filename, PBFile.is_current == True)  # noqa: E712
             .one_or_none()
         )
-        if file_row is None:
+        if current_row is None:
             abort(404)
+        version_history = _build_file_version_history(s, current_row, requested_version)
+        file_row = version_history["selected_record"]
         cache_row = (
             s.query(CheckerValidationCache)
             .filter(CheckerValidationCache.file_id == file_row.id)
@@ -2712,7 +2842,7 @@ def preview_file(filename: str):
         )
         path = Path(file_row.path)
         checker_validation = _load_checker_validation_payload(file_row, cache_row)
-    if not path.exists() or not path.is_file():
+    if not _is_safe_pb_record_path(path):
         abort(404)
     try:
         with path.open("r", encoding="utf-8", newline="") as f:
@@ -2904,6 +3034,7 @@ def preview_file(filename: str):
         scores_in_projects=scores_in_projects,
         counts=counts,
         checker=checker_info,
+        version_history=version_history,
     )
 
 

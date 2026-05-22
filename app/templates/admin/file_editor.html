@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+
+{% block bodyClass %}admin{% endblock %}
+{% block title %}Edit {{ file.file_name }}{% endblock %}
+
+{% block body %}
+{% include 'admin/_navbar.html' %}
+<section class="max-w-7xl mx-auto px-4">
+  <div class="bg-white rounded-lg shadow-lg p-6 mt-8">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <div class="min-w-0">
+        <div class="flex items-center gap-3">
+          <a href="{{ url_for('admin.admin_dashboard') }}" class="text-sm text-slate-500 hover:text-slate-800">Dashboard</a>
+          <span class="text-slate-300">/</span>
+          <span class="text-sm text-slate-600">Editor</span>
+        </div>
+        <h1 class="mt-2 text-2xl font-bold text-slate-900">Edit PB file</h1>
+        <div class="mt-1 max-w-4xl truncate font-mono text-sm text-slate-600" title="{{ file.file_name }}">{{ file.file_name }}</div>
+        {% if file.webpage_name %}
+        <div class="mt-1 max-w-4xl truncate text-xs text-slate-500" title="{{ file.webpage_name }}">{{ file.webpage_name }}</div>
+        {% endif %}
+      </div>
+      <div class="shrink-0 text-left lg:text-right text-xs text-slate-500">
+        <div>ID: {{ file.id }}</div>
+        <div>File mtime: {{ file.file_mtime.strftime('%Y-%m-%d %H:%M:%S') if file.file_mtime else '—' }}</div>
+        <div>Uploaded: {{ file.ingested_at.strftime('%Y-%m-%d %H:%M:%S') if file.ingested_at else '—' }}</div>
+      </div>
+    </div>
+
+    {% if message %}
+    <div class="mt-5 p-3 rounded-md text-sm {{ 'bg-green-50 text-green-700 border border-green-200' if success else 'bg-red-50 text-red-700 border border-red-200' }}">
+      {{ message }}
+    </div>
+    {% endif %}
+
+    {% if error %}
+    <div class="mt-5 p-3 rounded-md text-sm bg-red-50 text-red-700 border border-red-200">
+      {{ error }}
+    </div>
+    {% endif %}
+
+    {% if validation_summary %}
+    <div class="mt-5 p-3 rounded-md text-sm bg-slate-50 text-slate-700 border border-slate-200">
+      {{ validation_summary }}
+    </div>
+    {% endif %}
+
+    <form method="post" class="mt-6">
+      {% if requires_confirm %}
+      <input type="hidden" name="confirm" value="1">
+      {% endif %}
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <label for="pbContent" class="text-sm font-semibold text-slate-800">File content</label>
+        <div class="flex items-center gap-2">
+          <a href="{{ url_for('admin.admin_file_history', name=file.file_name) }}" class="px-3 py-2 rounded-md border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">History</a>
+          <button type="submit" class="px-4 py-2 rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">
+            {{ 'Save anyway' if requires_confirm else 'Save changes' }}
+          </button>
+        </div>
+      </div>
+      <textarea id="pbContent" name="content" spellcheck="false" class="w-full min-h-[68vh] rounded-md border border-slate-300 bg-slate-950 px-4 py-3 font-mono text-sm leading-6 text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500">{{ content }}</textarea>
+      <div class="mt-3 flex items-center justify-between gap-3 text-xs text-slate-500">
+        <span>Saving keeps the original filename and archives the previous version.</span>
+        <button type="submit" class="px-4 py-2 rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">
+          {{ 'Save anyway' if requires_confirm else 'Save changes' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

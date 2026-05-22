@@ -1088,6 +1088,157 @@ def _extract_deletion_timestamp(file_path: str) -> Optional[datetime]:
     return None
 
 
+def _create_replacement_record(
+    s,
+    existing_rec: PBFile,
+    *,
+    file_name: str,
+    target: Path,
+    tile: dict,
+    archived_to: Optional[Path],
+    validation: Optional[Dict[str, Any]] = None,
+) -> PBFile:
+    stat = target.stat()
+    file_mtime = datetime.utcfromtimestamp(stat.st_mtime)
+    now = datetime.utcnow()
+    first_ingested_at = existing_rec.first_ingested_at or existing_rec.ingested_at or now
+    group_key = _build_group_key(
+        tile.get("country") or "",
+        tile.get("unit") or "",
+        tile.get("instance") or "",
+        tile.get("subunit") or "",
+    )
+
+    existing_rec.is_current = False
+    if archived_to:
+        existing_rec.path = str(archived_to)
+
+    rec = PBFile(
+        file_name=file_name,
+        path=str(target),
+        country=tile.get("country"),
+        unit=tile.get("unit"),
+        instance=tile.get("instance"),
+        subunit=tile.get("subunit"),
+        webpage_name=tile.get("webpage_name"),
+        year=tile.get("year_raw"),
+        description=tile.get("description"),
+        currency=tile.get("currency"),
+        num_votes=int(tile.get("num_votes_raw") or 0),
+        num_projects=int(tile.get("num_projects_raw") or 0),
+        num_selected_projects=(
+            int(tile.get("num_selected_projects_raw"))
+            if tile.get("num_selected_projects_raw") is not None
+            else None
+        ),
+        budget=tile.get("budget_raw"),
+        vote_type=tile.get("vote_type"),
+        vote_length=tile.get("vote_length_raw"),
+        fully_funded=bool(tile.get("fully_funded") or False),
+        experimental=bool(tile.get("experimental") or False),
+        rule_raw=tile.get("rule_raw"),
+        edition=tile.get("edition"),
+        language=tile.get("language"),
+        quality=float(tile.get("quality") or 0.0),
+        has_geo=bool(tile.get("has_geo") or False),
+        has_category=bool(tile.get("has_category") or False),
+        has_beneficiaries=bool(tile.get("has_beneficiaries") or False),
+        min_length=tile.get("min_length"),
+        max_length=tile.get("max_length"),
+        min_sum_points=tile.get("min_sum_points"),
+        max_sum_points=tile.get("max_sum_points"),
+        max_sum_cost=tile.get("max_sum_cost"),
+        max_sum_cost_per_category=tile.get("max_sum_cost_per_category"),
+        max_total_cost=tile.get("max_total_cost"),
+        file_mtime=file_mtime,
+        ingested_at=now,
+        first_ingested_at=first_ingested_at,
+        is_first_addition=False,
+        is_current=True,
+        supersedes_id=existing_rec.id,
+        group_key=group_key or "",
+        search_text_norm=pb_service.build_pbfile_search_text_norm(
+            file_name,
+            tile.get("webpage_name"),
+            tile.get("description"),
+            tile.get("country"),
+            tile.get("unit"),
+            tile.get("instance"),
+            tile.get("subunit"),
+        ),
+    )
+    s.add(rec)
+    s.flush()
+
+    if validation is not None:
+        issue_counts = count_issues(validation)
+        _upsert_db_validation_cache(
+            s,
+            rec,
+            validation,
+            _checker_status_from_validation(validation),
+            issue_counts["errors"],
+            issue_counts["warnings"],
+        )
+
+    try:
+        for idx_c, text in enumerate(tile.get("comments") or [], start=1):
+            if text:
+                s.add(PBComment(file_id=rec.id, idx=idx_c, text=str(text), is_active=True))
+    except Exception:
+        pass
+
+    try:
+        cat_counts = tile.get("categories_counts") or {}
+        cat_disp = tile.get("categories_display") or {}
+        for norm, cnt in cat_counts.items():
+            norm_str = str(norm).strip().lower()
+            if not norm_str:
+                continue
+            s.add(
+                PBCategory(
+                    file_id=rec.id,
+                    value=str(cat_disp.get(norm_str, norm_str)),
+                    norm=norm_str,
+                    count_in_file=int(cnt or 1),
+                    is_active=True,
+                )
+            )
+
+        beneficiaries_counts = tile.get("beneficiaries_counts") or {}
+        beneficiaries_display = tile.get("beneficiaries_display") or {}
+        for norm, cnt in beneficiaries_counts.items():
+            norm_str = str(norm).strip().lower()
+            if not norm_str:
+                continue
+            s.add(
+                PBBeneficiary(
+                    file_id=rec.id,
+                    value=str(beneficiaries_display.get(norm_str, norm_str)),
+                    norm=norm_str,
+                    count_in_file=int(cnt or 1),
+                    is_active=True,
+                )
+            )
+    except Exception:
+        pass
+
+    try:
+        s.query(PBComment).filter(PBComment.file_id == existing_rec.id).update(
+            {PBComment.is_active: False}, synchronize_session=False
+        )
+        s.query(PBCategory).filter(PBCategory.file_id == existing_rec.id).update(
+            {PBCategory.is_active: False}, synchronize_session=False
+        )
+        s.query(PBBeneficiary).filter(PBBeneficiary.file_id == existing_rec.id).update(
+            {PBBeneficiary.is_active: False}, synchronize_session=False
+        )
+    except Exception:
+        pass
+
+    return rec
+
+
 def _list_tmp_tiles() -> list[dict]:
     tmp_dir = _tmp_upload_dir()
     tiles: list[dict] = []
@@ -2836,6 +2987,239 @@ def upload_tiles_check():
             "name": name,
             "group_key": None,
         }
+    )
+
+
+@bp.route("/admin/files/edit/<path:name>", methods=["GET", "POST"])
+def admin_edit_file(name: str):
+    if not name or "/" in name or ".." in name or not name.endswith(".pb"):
+        abort(400)
+
+    logger = current_app.logger
+    error: Optional[str] = None
+    warning: Optional[str] = None
+    validation: Optional[Dict[str, Any]] = None
+    validation_summary: Optional[str] = None
+    requires_confirm = False
+
+    with get_session() as s:
+        rec = (
+            s.query(PBFile)
+            .filter(PBFile.file_name == name, PBFile.is_current == True)  # noqa: E712
+            .one_or_none()
+        )
+        file_info = (
+            {
+                "id": rec.id,
+                "file_name": rec.file_name,
+                "path": rec.path,
+                "webpage_name": rec.webpage_name,
+                "file_mtime": rec.file_mtime,
+                "ingested_at": rec.ingested_at,
+            }
+            if rec
+            else None
+        )
+
+    if not file_info:
+        abort(404)
+
+    source_path = Path(str(file_info["path"]))
+    if not is_safe_regular_file(source_path, _pb_folder()):
+        abort(404)
+
+    if request.method == "GET":
+        try:
+            content = source_path.read_text(encoding="utf-8")
+        except Exception as e:
+            content = ""
+            error = f"Unable to read file: {e}"
+        msg = request.args.get("message")
+        succ = request.args.get("success")
+        success = succ in {"1", "true", "True"} if succ is not None else None
+        return render_template(
+            "admin/file_editor.html",
+            file=file_info,
+            content=content,
+            error=error,
+            message=msg,
+            success=success,
+            warning=warning,
+            validation=validation,
+            validation_summary=validation_summary,
+            requires_confirm=requires_confirm,
+        )
+
+    content = request.form.get("content")
+    confirm = (request.form.get("confirm") or "").strip() in {"1", "true", "True"}
+    if content is None:
+        abort(400)
+    if len(content.encode("utf-8")) > MAX_PB_FILE_SIZE:
+        error = "Edited file is too large. Maximum allowed size is 10 MB."
+
+    tmp_dir = _tmp_upload_dir()
+    staging_path = tmp_dir / f".edit_{uuid.uuid4().hex}.pb"
+    tile_preview: Optional[Dict[str, Any]] = None
+
+    if error is None:
+        try:
+            staging_path.write_text(content, encoding="utf-8", newline="")
+            file_ok, file_error = inspect_uploaded_file(staging_path)
+            if not file_ok:
+                error = file_error or "Edited file did not pass security inspection."
+            formula_hits = (
+                detect_formula_injection_cells(staging_path) if error is None else []
+            )
+            if formula_hits:
+                error = "Potential spreadsheet formula content detected at " + ", ".join(
+                    formula_hits
+                )
+            if error is None:
+                tile_preview = _parse_pb_to_tile(staging_path)
+        except Exception as e:
+            error = f"Parse error: {e}"
+
+    if error is None and tile_preview is not None:
+        try:
+            validation = validate_pb_file(staging_path)
+            validation_summary = format_validation_summary(validation)
+        except Exception as e:
+            validation = {"error_message": str(e)}
+            validation_summary = f"Checker failed: {e}"
+
+        with get_session() as s:
+            current_rec = (
+                s.query(PBFile)
+                .filter(PBFile.file_name == name, PBFile.is_current == True)  # noqa: E712
+                .one_or_none()
+            )
+            webpage_val = (tile_preview.get("webpage_name") or "").strip()
+            conflict = None
+            if current_rec and webpage_val:
+                conflict = (
+                    s.query(PBFile)
+                    .filter(
+                        PBFile.webpage_name == webpage_val,
+                        PBFile.is_current == True,
+                        PBFile.id != current_rec.id,
+                    )  # noqa: E712
+                    .first()
+                )
+        if conflict and not confirm:
+            error = (
+                f"Edited META resolves to webpage_name '{webpage_val}', "
+                "which belongs to another current file. Confirm to save anyway."
+            )
+            requires_confirm = True
+
+    if error is None and tile_preview is not None:
+        archived_to: Optional[Path] = None
+        target = source_path
+        try:
+            if target.exists() and target.is_symlink():
+                raise ValueError("Unsafe destination path")
+            if not is_safe_regular_file(source_path, _pb_folder()):
+                raise ValueError("Current file is missing or outside the PB folder")
+            ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+            dest_folder = _pb_depr_folder() / f"edited_{ts}"
+            dest_folder.mkdir(parents=True, exist_ok=True)
+            archived_to = dest_folder / name
+            if archived_to.exists():
+                archived_to.unlink()
+            shutil.move(str(source_path), str(archived_to))
+            shutil.move(str(staging_path), str(target))
+
+            new_file_id: Optional[int] = None
+            file_mtime: Optional[datetime] = None
+            with get_session() as s:
+                existing_rec = (
+                    s.query(PBFile)
+                    .filter(
+                        PBFile.id == int(file_info["id"]),
+                        PBFile.is_current == True,
+                    )  # noqa: E712
+                    .one_or_none()
+                )
+                if existing_rec is None:
+                    raise ValueError("Current database record changed while saving")
+                new_rec = _create_replacement_record(
+                    s,
+                    existing_rec,
+                    file_name=name,
+                    target=target,
+                    tile=tile_preview,
+                    archived_to=archived_to,
+                    validation=validation,
+                )
+                new_file_id = new_rec.id
+                file_mtime = new_rec.file_mtime
+
+            try:
+                pb_service.invalidate_caches()
+            except Exception:
+                pass
+            try:
+                export_service.trigger_build_if_changed_background()
+            except Exception:
+                pass
+            try:
+                if new_file_id is not None and file_mtime is not None:
+                    with get_session() as s:
+                        get_or_compute_visualization_data(
+                            file_id=new_file_id,
+                            filename=name,
+                            file_path=target,
+                            file_mtime=file_mtime,
+                            session=s,
+                        )
+            except Exception as e:
+                logger.warning(
+                    "Failed to pre-compute visualization for edited file %s: %s",
+                    name,
+                    e,
+                )
+            log_security_event(
+                logger,
+                "admin_file_edited",
+                name=name,
+                admin_user_id=session.get("admin_user_id"),
+                remote_addr=get_remote_address(),
+            )
+            return redirect(
+                url_for(
+                    "admin.admin_edit_file",
+                    name=name,
+                    message=f"Saved {name}.",
+                    success=1,
+                )
+            )
+        except Exception as e:
+            logger.exception("Failed to save edited PB file: %s", name)
+            try:
+                if archived_to and archived_to.exists():
+                    if target.exists() and not target.is_symlink():
+                        target.unlink()
+                    shutil.move(str(archived_to), str(target))
+            except Exception:
+                logger.exception("Failed to restore original PB file after save error")
+            error = f"Failed to save file: {e}"
+
+    try:
+        staging_path.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+    return render_template(
+        "admin/file_editor.html",
+        file=file_info,
+        content=content,
+        error=error,
+        message=None,
+        success=False,
+        warning=warning,
+        validation=validation,
+        validation_summary=validation_summary,
+        requires_confirm=requires_confirm,
     )
 
 

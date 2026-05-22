@@ -146,6 +146,7 @@
               </td>
               <td class="px-6 py-3 text-sm text-slate-700 whitespace-nowrap">
                 <div class="flex items-center gap-2">
+                  <a href="{{ url_for('admin.admin_edit_file', name=f.file_name) }}" class="text-slate-700 hover:text-slate-900 text-xs px-2 py-1 border border-slate-300 rounded hover:bg-slate-50" title="Edit file">Edit</a>
                   <a href="{{ url_for('admin.admin_file_history', name=f.file_name) }}" class="text-blue-600 hover:text-blue-800 text-xs px-2 py-1 border border-blue-300 rounded hover:bg-blue-50" title="View history">History</a>
                   <button class="delete-single-btn text-red-600 hover:text-red-800 text-xs px-2 py-1 border border-red-300 rounded hover:bg-red-50" data-file="{{ f.file_name|e }}" title="Delete file">Delete</button>
                 </div>
