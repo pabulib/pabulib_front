@@ -16,7 +16,16 @@
   let cityToSlug = {};
   let slugToCity = {};
   let availabilityRequestId = 0;
+  let filterPickers = {};
+  let optionCounts = {
+    country: {},
+    city: {},
+    year: {},
+    type: {},
+    rule: {}
+  };
   const LARGE_SELECTION_HINT_THRESHOLD = 300;
+  const FILTER_PICKER_TOP_LIMIT = 8;
   
   // Elements
   const container = document.getElementById('downloadForm');
@@ -141,6 +150,273 @@
     if (!searchClearBtn || !filters.search) return;
     searchClearBtn.hidden = !filters.search.value;
   }
+
+  const pickerConfigs = {
+    orderBy: {
+      enhanced: false,
+      showCounts: false
+    },
+    country: {
+      enhanced: false,
+      showCounts: false,
+      defaultLabel: 'All countries',
+    },
+    city: {
+      enhanced: true,
+      showCounts: true,
+      defaultLabel: 'All cities',
+      emptyLabel: 'Any city',
+      searchPlaceholder: 'Search city',
+      topHeading: 'Top cities',
+      availableHeading: 'Available cities',
+      showAllLabel: 'Show all cities',
+      showFewerLabel: 'Show fewer cities'
+    },
+    year: {
+      enhanced: false,
+      showCounts: false,
+      defaultLabel: 'All years',
+    },
+    type: {
+      enhanced: false,
+      showCounts: false,
+      defaultLabel: 'Any type',
+    },
+    rule: {
+      enhanced: false,
+      showCounts: false,
+      defaultLabel: 'Any rule',
+    }
+  };
+
+  function getPickerCount(key, value) {
+    const raw = (optionCounts[key] || {})[value];
+    const count = Number(raw);
+    return Number.isFinite(count) ? count : 0;
+  }
+
+  function getPickerOptions(key, query = '', showAll = false) {
+    const picker = filterPickers[key];
+    const config = pickerConfigs[key] || {};
+    if (!picker || !picker.select) return [];
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const selectedValue = picker.select.value;
+    const options = Array.from(picker.select.options)
+      .map(opt => ({
+        value: opt.value,
+        label: opt.dataset.baseLabel || opt.textContent || opt.value,
+        count: config.showCounts ? getPickerCount(key, opt.value) : 0,
+        disabled: opt.disabled
+      }));
+
+    if (!config.enhanced) {
+      return options.filter(item => !item.disabled || item.value === selectedValue);
+    }
+
+    const filledOptions = options.filter(item => item.value);
+
+    if (normalizedQuery) {
+      return filledOptions
+        .filter(item => !item.disabled && item.label.toLocaleLowerCase().includes(normalizedQuery))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    }
+
+    const visible = filledOptions
+      .filter(item => !item.disabled)
+      .sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label))
+      .slice(0, showAll ? undefined : FILTER_PICKER_TOP_LIMIT);
+
+    if (selectedValue && !visible.some(item => item.value === selectedValue)) {
+      const selected = filledOptions.find(item => item.value === selectedValue);
+      if (selected) visible.unshift(selected);
+    }
+
+    return visible;
+  }
+
+  function setPickerValue(key, value, shouldNotify = true) {
+    const picker = filterPickers[key];
+    if (!picker || !picker.select) return;
+    picker.select.value = value || '';
+    renderPicker(key);
+    closePicker(key);
+    if (shouldNotify) {
+      picker.select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  function closePicker(key) {
+    const picker = filterPickers[key];
+    if (!picker) return;
+    picker.root.classList.remove('open');
+    picker.button.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeAllPickers(exceptKey = '') {
+    Object.keys(filterPickers).forEach(key => {
+      if (key !== exceptKey) closePicker(key);
+    });
+  }
+
+  function openPicker(key) {
+    const picker = filterPickers[key];
+    if (!picker) return;
+    closeAllPickers(key);
+    picker.root.classList.add('open');
+    picker.button.setAttribute('aria-expanded', 'true');
+    if (picker.search) picker.search.value = '';
+    picker.showAll = false;
+    renderPicker(key);
+    if (picker.search) setTimeout(() => picker.search.focus(), 0);
+  }
+
+  function renderPicker(key) {
+    const picker = filterPickers[key];
+    const config = pickerConfigs[key];
+    if (!picker || !config || !picker.select) return;
+    const selectedOption = picker.select.selectedOptions[0];
+    const selectedLabel = selectedOption
+      ? (selectedOption.dataset.baseLabel || selectedOption.textContent || selectedOption.value)
+      : config.defaultLabel;
+    const selectedCount = config.showCounts && selectedOption && selectedOption.value ? getPickerCount(key, selectedOption.value) : 0;
+    picker.label.textContent = selectedLabel;
+    picker.count.textContent = selectedCount ? String(selectedCount) : '';
+    picker.root.classList.toggle('has-value', Boolean(picker.select.value));
+
+    const query = picker.search ? picker.search.value || '' : '';
+    const isSearching = Boolean(query.trim());
+    const availableCount = Array.from(picker.select.options).filter(opt => opt.value && !opt.disabled).length;
+    const items = getPickerOptions(key, query, picker.showAll);
+    const emptyActive = !picker.select.value;
+
+    picker.list.innerHTML = '';
+    picker.list.classList.toggle('show-all', picker.showAll && !isSearching);
+
+    if (config.enhanced) {
+      const emptyButton = document.createElement('button');
+      emptyButton.type = 'button';
+      emptyButton.className = `filter-picker-option${emptyActive ? ' active' : ''}`;
+      emptyButton.dataset.value = '';
+      emptyButton.innerHTML = `<span>${config.emptyLabel}</span>`;
+      picker.list.appendChild(emptyButton);
+    }
+
+    if (config.enhanced && !isSearching && availableCount > FILTER_PICKER_TOP_LIMIT) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'filter-picker-toggle';
+      toggle.dataset.action = 'toggle-all-options';
+      toggle.textContent = picker.showAll ? config.showFewerLabel : `${config.showAllLabel} (${availableCount})`;
+      picker.list.appendChild(toggle);
+    }
+
+    if (config.enhanced && !isSearching) {
+      const heading = document.createElement('div');
+      heading.className = 'filter-picker-heading';
+      heading.textContent = picker.showAll ? config.availableHeading : config.topHeading;
+      picker.list.appendChild(heading);
+    }
+
+    items.forEach(item => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `filter-picker-option${item.value === picker.select.value ? ' active' : ''}`;
+      button.dataset.value = item.value;
+      const count = config.showCounts && item.count ? `<span class="filter-picker-option-count">${item.count}</span>` : '';
+      button.innerHTML = `<span>${escapeHtml(item.label)}</span>${count}`;
+      picker.list.appendChild(button);
+    });
+
+    if (config.enhanced && isSearching && items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'filter-picker-empty';
+      empty.textContent = 'No matching options';
+      picker.list.appendChild(empty);
+    }
+  }
+
+  function renderAllPickers() {
+    Object.keys(filterPickers).forEach(renderPicker);
+  }
+
+  function initFilterPicker(key, select) {
+    const config = pickerConfigs[key];
+    if (!select || !config || filterPickers[key]) return;
+    const root = document.createElement('div');
+    root.className = `filter-picker filter-picker-${key}${config.enhanced ? ' filter-picker-enhanced' : ''}`;
+    root.innerHTML = `
+      <button type="button" class="filter-picker-button" aria-haspopup="listbox" aria-expanded="false">
+        <span class="filter-picker-value"></span>
+        <span class="filter-picker-count"></span>
+      </button>
+      <div class="filter-picker-popover">
+        ${config.enhanced ? `<input class="filter-picker-search" type="search" placeholder="${config.searchPlaceholder}" autocomplete="off">` : ''}
+        <div class="filter-picker-list" role="listbox"></div>
+      </div>
+    `;
+    select.classList.add('filter-picker-native');
+    select.insertAdjacentElement('afterend', root);
+
+    const picker = {
+      root,
+      select,
+      showAll: false,
+      button: root.querySelector('.filter-picker-button'),
+      label: root.querySelector('.filter-picker-value'),
+      count: root.querySelector('.filter-picker-count'),
+      search: root.querySelector('.filter-picker-search'),
+      list: root.querySelector('.filter-picker-list')
+    };
+    filterPickers[key] = picker;
+
+    picker.root.addEventListener('click', (event) => {
+      event.stopPropagation();
+    });
+    picker.button.addEventListener('click', () => {
+      if (picker.root.classList.contains('open')) closePicker(key);
+      else openPicker(key);
+    });
+    if (picker.search) {
+      picker.search.addEventListener('input', () => renderPicker(key));
+      picker.search.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          closePicker(key);
+          picker.button.focus();
+        }
+        if (event.key === 'Enter') {
+          const first = picker.list.querySelector('.filter-picker-option');
+          if (first) setPickerValue(key, first.dataset.value || '');
+        }
+      });
+    }
+    picker.list.addEventListener('click', (event) => {
+      const toggle = event.target.closest('[data-action="toggle-all-options"]');
+      if (toggle) {
+        picker.showAll = !picker.showAll;
+        renderPicker(key);
+        return;
+      }
+      const option = event.target.closest('.filter-picker-option');
+      if (!option) return;
+      setPickerValue(key, option.dataset.value || '');
+    });
+
+    select.addEventListener('change', () => renderPicker(key));
+    renderPicker(key);
+  }
+
+  function initFilterPickers() {
+    initFilterPicker('orderBy', filters.orderBy);
+    initFilterPicker('country', filters.country);
+    initFilterPicker('city', filters.city);
+    initFilterPicker('year', filters.year);
+    initFilterPicker('type', filters.type);
+    initFilterPicker('rule', filters.rule);
+  }
+
+  document.addEventListener('click', () => {
+    closeAllPickers();
+  });
 
   function updateDrawerFooter() {
     const el = document.getElementById('drawerResultsCount');
@@ -558,11 +834,17 @@
             });
         }
 
-        applyOptionCounts(filters.country, data.available_country_counts || {});
-        applyOptionCounts(filters.city, data.available_city_counts || {});
-        applyOptionCounts(filters.year, data.available_year_counts || {});
-        applyOptionCounts(filters.type, data.available_vote_type_counts || {});
-        applyOptionCounts(filters.rule, data.available_rule_counts || {});
+        optionCounts.country = data.available_country_counts || {};
+        optionCounts.city = data.available_city_counts || {};
+        optionCounts.year = data.available_year_counts || {};
+        optionCounts.type = data.available_vote_type_counts || {};
+        optionCounts.rule = data.available_rule_counts || {};
+        applyOptionCounts(filters.country, optionCounts.country);
+        applyOptionCounts(filters.city, optionCounts.city);
+        applyOptionCounts(filters.year, optionCounts.year);
+        applyOptionCounts(filters.type, optionCounts.type);
+        applyOptionCounts(filters.rule, optionCounts.rule);
+        initFilterPickers();
         
     } catch (e) {
         console.error("Failed to fetch options", e);
@@ -657,7 +939,9 @@
           opt.disabled = !exists;
           opt.style.color = exists ? '' : '#ccc';
         });
-        applyOptionCounts(filters.country, data.available_country_counts || {});
+        optionCounts.country = data.available_country_counts || {};
+        applyOptionCounts(filters.country, optionCounts.country);
+        renderPicker('country');
       }
 
       if (filters.city) {
@@ -667,7 +951,9 @@
           opt.disabled = !exists;
           opt.style.color = exists ? '' : '#ccc';
         });
-        applyOptionCounts(filters.city, data.available_city_counts || {});
+        optionCounts.city = data.available_city_counts || {};
+        applyOptionCounts(filters.city, optionCounts.city);
+        renderPicker('city');
       }
 
       if (filters.year) {
@@ -677,7 +963,9 @@
           opt.disabled = !exists;
           opt.style.color = exists ? '' : '#ccc';
         });
-        applyOptionCounts(filters.year, data.available_year_counts || {});
+        optionCounts.year = data.available_year_counts || {};
+        applyOptionCounts(filters.year, optionCounts.year);
+        renderPicker('year');
       }
 
       if (filters.type) {
@@ -688,7 +976,9 @@
           opt.disabled = !exists;
           opt.style.color = exists ? '' : '#ccc';
         });
-        applyOptionCounts(filters.type, data.available_vote_type_counts || {});
+        optionCounts.type = data.available_vote_type_counts || {};
+        applyOptionCounts(filters.type, optionCounts.type);
+        renderPicker('type');
       }
 
       if (filters.rule) {
@@ -698,7 +988,9 @@
           opt.disabled = !exists;
           opt.style.color = exists ? '' : '#ccc';
         });
-        applyOptionCounts(filters.rule, data.available_rule_counts || {});
+        optionCounts.rule = data.available_rule_counts || {};
+        applyOptionCounts(filters.rule, optionCounts.rule);
+        renderPicker('rule');
       }
     } catch (e) {
       console.error("Failed to update filter availability", e);
@@ -1457,7 +1749,10 @@
         interceptDownloads();
         await fetchOptions();
         if (restoreFilters()) {
+            renderAllPickers();
             fetchTiles(true);
+        } else {
+            renderAllPickers();
         }
         updateFilterAvailability();
         updateFilterBadge();
