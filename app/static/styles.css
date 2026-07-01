@@ -698,6 +698,21 @@ nav#mainNav {
 .filter-picker-option.active{
   font-weight:700;
 }
+.filter-picker-option.unavailable{
+  color:#94a3b8;
+  background:#f8fafc;
+  cursor:not-allowed;
+}
+.filter-picker-option.unavailable span:first-child{
+  opacity:.78;
+}
+.filter-picker-option.unavailable:hover{
+  color:#94a3b8;
+  background:#f8fafc;
+}
+.filter-picker-option.unavailable .filter-picker-option-count{
+  color:#cbd5e1;
+}
 .filter-picker-option-count{
   color:#64748b;
   font-size:10px;

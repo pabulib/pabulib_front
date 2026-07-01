@@ -25,7 +25,7 @@
     rule: {}
   };
   const LARGE_SELECTION_HINT_THRESHOLD = 300;
-  const FILTER_PICKER_TOP_LIMIT = 8;
+  const FILTER_PICKER_TOP_LIMIT = 10;
   
   // Elements
   const container = document.getElementById('downloadForm');
@@ -210,20 +210,19 @@
       }));
 
     if (!config.enhanced) {
-      return options.filter(item => !item.disabled || item.value === selectedValue);
+      return options;
     }
 
     const filledOptions = options.filter(item => item.value);
 
     if (normalizedQuery) {
       return filledOptions
-        .filter(item => !item.disabled && item.label.toLocaleLowerCase().includes(normalizedQuery))
-        .sort((a, b) => a.label.localeCompare(b.label));
+        .filter(item => item.label.toLocaleLowerCase().includes(normalizedQuery))
+        .sort((a, b) => Number(a.disabled) - Number(b.disabled) || a.label.localeCompare(b.label));
     }
 
     const visible = filledOptions
-      .filter(item => !item.disabled)
-      .sort((a, b) => (b.count - a.count) || a.label.localeCompare(b.label))
+      .sort((a, b) => Number(a.disabled) - Number(b.disabled) || (b.count - a.count) || a.label.localeCompare(b.label))
       .slice(0, showAll ? undefined : FILTER_PICKER_TOP_LIMIT);
 
     if (selectedValue && !visible.some(item => item.value === selectedValue)) {
@@ -288,6 +287,7 @@
     const availableCount = Array.from(picker.select.options).filter(opt => opt.value && !opt.disabled).length;
     const items = getPickerOptions(key, query, picker.showAll);
     const emptyActive = !picker.select.value;
+    const isShortList = availableCount <= FILTER_PICKER_TOP_LIMIT;
 
     picker.list.innerHTML = '';
     picker.list.classList.toggle('show-all', picker.showAll && !isSearching);
@@ -301,7 +301,7 @@
       picker.list.appendChild(emptyButton);
     }
 
-    if (config.enhanced && !isSearching && availableCount > FILTER_PICKER_TOP_LIMIT) {
+    if (config.enhanced && !isSearching && !isShortList) {
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'filter-picker-toggle';
@@ -310,7 +310,7 @@
       picker.list.appendChild(toggle);
     }
 
-    if (config.enhanced && !isSearching) {
+    if (config.enhanced && !isSearching && !isShortList) {
       const heading = document.createElement('div');
       heading.className = 'filter-picker-heading';
       heading.textContent = picker.showAll ? config.availableHeading : config.topHeading;
@@ -320,8 +320,10 @@
     items.forEach(item => {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = `filter-picker-option${item.value === picker.select.value ? ' active' : ''}`;
+      button.className = `filter-picker-option${item.value === picker.select.value ? ' active' : ''}${item.disabled ? ' unavailable' : ''}`;
       button.dataset.value = item.value;
+      button.disabled = Boolean(item.disabled);
+      button.setAttribute('aria-disabled', item.disabled ? 'true' : 'false');
       const count = config.showCounts && item.count ? `<span class="filter-picker-option-count">${item.count}</span>` : '';
       button.innerHTML = `<span>${escapeHtml(item.label)}</span>${count}`;
       picker.list.appendChild(button);
