@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}Pabulib newsletter{% endblock %}
+{% block meta_description %}Sign up for short Pabulib newsletter updates about new datasets, website changes, tools, blog posts, and participatory budgeting articles.{% endblock %}
+
+{% block body %}
+<main class="newsletter-page-shell newsletter-signup-shell">
+  <section class="newsletter-card">
+    <div class="newsletter-copy">
+      <p class="newsletter-kicker">Newsletter</p>
+      <h1 class="newsletter-title">Pabulib newsletter</h1>
+      <p class="newsletter-lead">
+        Short, occasional updates about what changed in Pabulib: new datasets, website improvements, tools, blog posts, and sometimes articles or notes about participatory budgeting.
+      </p>
+    </div>
+
+    <form id="newsletterPageForm" class="newsletter-form">
+      <input type="text" name="name" required placeholder="Your name" maxlength="120" class="newsletter-input">
+      <input type="email" name="email" required placeholder="you@example.org" class="newsletter-input">
+      <input type="hidden" name="source" value="newsletter-page">
+      <button type="submit" class="newsletter-primary-button">Sign up</button>
+    </form>
+    <p id="newsletterPageMessage" class="newsletter-message"></p>
+
+    <div class="newsletter-feature-grid">
+      <div class="newsletter-feature">
+        <h2>New datasets</h2>
+        <p>Cities, editions, files, and metadata updates added to the library.</p>
+      </div>
+      <div class="newsletter-feature">
+        <h2>Website changes</h2>
+        <p>New filters, tools, download options, checker updates, and format changes.</p>
+      </div>
+      <div class="newsletter-feature">
+        <h2>No spam</h2>
+        <p>We will keep it useful and occasional. You can unsubscribe from every email.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('newsletterPageForm');
+    const message = document.getElementById('newsletterPageMessage');
+    if (!form || !message) return;
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      message.textContent = '';
+      message.classList.remove('is-success', 'is-error');
+      const button = form.querySelector('button[type="submit"]');
+      const originalText = button ? button.textContent : '';
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Signing up...';
+      }
+      try {
+        const data = Object.fromEntries(new FormData(form).entries());
+        const resp = await fetch('{{ url_for("main.newsletter_signup") }}', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          credentials: 'same-origin',
+          body: JSON.stringify(data)
+        });
+        const payload = await resp.json().catch(() => ({}));
+        if (!resp.ok || !payload.ok) throw new Error(payload.error || 'Signup failed.');
+        form.reset();
+        message.classList.add('is-success');
+        message.textContent = payload.message || 'Check your inbox to confirm your signup.';
+      } catch (error) {
+        message.classList.add('is-error');
+        message.textContent = error.message || 'Please try again.';
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.textContent = originalText;
+        }
+      }
+    });
+  });
+</script>
+{% endblock %}

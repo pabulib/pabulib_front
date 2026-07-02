@@ -51,6 +51,50 @@ def get_runtime_schema_statements() -> list[str]:
     indexes = {idx["name"] for idx in inspector.get_indexes("pb_files")}
     statements = []
 
+    if "newsletter_subscribers" in table_names:
+        newsletter_columns = {
+            col["name"] for col in inspector.get_columns("newsletter_subscribers")
+        }
+        newsletter_indexes = {
+            idx["name"] for idx in inspector.get_indexes("newsletter_subscribers")
+        }
+        if "name" not in newsletter_columns:
+            statements.append(
+                "ALTER TABLE newsletter_subscribers ADD COLUMN name VARCHAR(120) NULL AFTER email"
+            )
+        if "status" not in newsletter_columns:
+            statements.append(
+                "ALTER TABLE newsletter_subscribers ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'active' AFTER is_active"
+            )
+        if "confirm_token" not in newsletter_columns:
+            statements.append(
+                "ALTER TABLE newsletter_subscribers ADD COLUMN confirm_token VARCHAR(64) NULL AFTER unsubscribe_token"
+            )
+        if "ix_newsletter_subscribers_status" not in newsletter_indexes:
+            statements.append(
+                "CREATE INDEX ix_newsletter_subscribers_status ON newsletter_subscribers (status)"
+            )
+        if "ix_newsletter_subscribers_confirm_token" not in newsletter_indexes:
+            statements.append(
+                "CREATE UNIQUE INDEX ix_newsletter_subscribers_confirm_token ON newsletter_subscribers (confirm_token)"
+            )
+
+    if "upload_mail_logs" in table_names:
+        upload_mail_columns = {
+            col["name"] for col in inspector.get_columns("upload_mail_logs")
+        }
+        upload_mail_indexes = {
+            idx["name"] for idx in inspector.get_indexes("upload_mail_logs")
+        }
+        if "recipient_name" not in upload_mail_columns:
+            statements.append(
+                "ALTER TABLE upload_mail_logs ADD COLUMN recipient_name VARCHAR(120) NULL AFTER recipient_email"
+            )
+        if "ix_upload_mail_logs_event_created" not in upload_mail_indexes:
+            statements.append(
+                "CREATE INDEX ix_upload_mail_logs_event_created ON upload_mail_logs (event, created_at)"
+            )
+
     # Temporary April 2026 migration: rename target -> beneficiaries in DB schema.
     if "has_target" in columns and "has_beneficiaries" not in columns:
         statements.append(

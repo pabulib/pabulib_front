@@ -69,7 +69,8 @@ def _render_markdown(markdown_text: str) -> str:
         return "\n".join(safe_paragraphs)
     return _markdown_lib.markdown(
         markdown_text,
-        extensions=["fenced_code", "tables", "sane_lists"],
+        extensions=["extra", "sane_lists", "smarty"],
+        output_format="html5",
     )
 
 

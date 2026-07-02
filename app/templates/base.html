@@ -201,6 +201,115 @@
         </svg>
       </button>
     </nav>
+
+    {% if not (request.endpoint or '').startswith('admin.') and request.endpoint not in ['main.newsletter_page', 'main.newsletter_confirm', 'main.newsletter_unsubscribe'] %}
+    <section id="newsletterBanner" class="newsletter-banner hidden border-b border-indigo-100 bg-indigo-50">
+      <div class="newsletter-banner-inner max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div class="newsletter-banner-copy">
+          <p class="text-sm font-semibold text-indigo-950">New: Pabulib newsletter</p>
+          <p class="text-sm text-slate-700">Get short updates about new datasets, tools, and blog posts in your inbox.</p>
+        </div>
+        <div class="newsletter-banner-form-wrap relative lg:min-w-[760px]">
+          <form id="newsletterBannerForm" class="newsletter-banner-form flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input type="text" name="name" required placeholder="Your name" maxlength="120" class="newsletter-banner-input min-w-0 flex-1 rounded-md border border-indigo-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+            <input type="email" name="email" required placeholder="you@example.org" class="newsletter-banner-input min-w-0 flex-1 rounded-md border border-indigo-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+            <input type="hidden" name="source" value="site-banner" />
+            <button type="submit" class="newsletter-banner-button rounded-md bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-600">Sign up</button>
+            <button type="button" id="newsletterBannerDismiss" class="newsletter-banner-button rounded-md border border-indigo-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-white" aria-label="Dismiss newsletter banner">Dismiss</button>
+          </form>
+        </div>
+      </div>
+    </section>
+    <button id="newsletterBannerReopen" type="button" class="newsletter-reopen hidden fixed right-5 bottom-5 z-50 rounded-full bg-indigo-700 px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-indigo-600">Newsletter</button>
+    <div id="newsletterToast" class="newsletter-toast hidden" role="status" aria-live="polite">
+      <div class="newsletter-toast-inner">
+        <p id="newsletterToastMessage" class="newsletter-toast-message"></p>
+        <button id="newsletterToastClose" type="button" class="newsletter-toast-close" aria-label="Close newsletter message">&times;</button>
+      </div>
+    </div>
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        const banner = document.getElementById('newsletterBanner');
+        const form = document.getElementById('newsletterBannerForm');
+        const dismiss = document.getElementById('newsletterBannerDismiss');
+        const toast = document.getElementById('newsletterToast');
+        const toastMessage = document.getElementById('newsletterToastMessage');
+        const toastClose = document.getElementById('newsletterToastClose');
+        const reopen = document.getElementById('newsletterBannerReopen');
+        if (!banner || !form || !dismiss || !toast || !toastMessage || !toastClose || !reopen) return;
+        let toastTimer = null;
+        const updateNewsletterBannerState = () => {
+          const visible = !banner.classList.contains('hidden');
+          document.body.classList.toggle('has-newsletter-banner', visible);
+          reopen.classList.toggle('hidden', visible);
+          document.documentElement.style.setProperty(
+            '--newsletter-banner-height',
+            visible ? `${banner.offsetHeight}px` : '0px'
+          );
+        };
+        const showToast = (text, {success = false} = {}) => {
+          toastMessage.textContent = text;
+          toast.classList.toggle('is-success', success);
+          toast.classList.toggle('is-error', !success);
+          toast.classList.remove('hidden');
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => toast.classList.add('hidden'), 9000);
+        };
+        if (localStorage.getItem('pb_newsletter_banner') !== 'hidden') {
+          banner.classList.remove('hidden');
+        }
+        updateNewsletterBannerState();
+        window.addEventListener('resize', updateNewsletterBannerState);
+        dismiss.addEventListener('click', () => {
+          localStorage.setItem('pb_newsletter_banner', 'hidden');
+          banner.classList.add('hidden');
+          updateNewsletterBannerState();
+        });
+        reopen.addEventListener('click', () => {
+          localStorage.removeItem('pb_newsletter_banner');
+          banner.classList.remove('hidden');
+          updateNewsletterBannerState();
+          const firstInput = form.querySelector('input');
+          if (firstInput) firstInput.focus();
+        });
+        toastClose.addEventListener('click', () => {
+          toast.classList.add('hidden');
+          if (toastTimer) clearTimeout(toastTimer);
+        });
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const button = form.querySelector('button[type="submit"]');
+          const originalText = button ? button.textContent : '';
+          if (button) {
+            button.disabled = true;
+            button.textContent = 'Signing up...';
+          }
+          try {
+            const data = Object.fromEntries(new FormData(form).entries());
+            const resp = await fetch('{{ url_for("main.newsletter_signup") }}', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              credentials: 'same-origin',
+              body: JSON.stringify(data)
+            });
+            const payload = await resp.json().catch(() => ({}));
+            if (!resp.ok || !payload.ok) throw new Error(payload.error || 'Signup failed.');
+            localStorage.setItem('pb_newsletter_banner', 'hidden');
+            banner.classList.add('hidden');
+            showToast(payload.message || 'Almost done. Please check your email and confirm your signup.', {success: true});
+            setTimeout(updateNewsletterBannerState, 0);
+          } catch (error) {
+            showToast(error.message || 'Please try again.');
+          } finally {
+            if (button) {
+              button.disabled = false;
+              button.textContent = originalText;
+            }
+          }
+        });
+      });
+    </script>
+    {% endif %}
     
     <!-- Keep admin bar perfectly aligned under the main nav (no overlap) -->
     <script>

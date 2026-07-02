@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Newsletter confirmation{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+
+{% block body %}
+<main class="newsletter-page-shell newsletter-status-shell">
+  <section class="newsletter-card newsletter-status-card">
+    {% if found %}
+      <div class="newsletter-status-icon newsletter-status-icon-success">✓</div>
+      <h1 class="newsletter-status-title">Newsletter confirmed</h1>
+      <p class="newsletter-status-lead">
+        Thank you for confirming your address. We are happy to have you in the Pabulib newsletter.
+      </p>
+      <p class="newsletter-status-note">
+        We will send occasional updates about new datasets, website changes, tools, and articles related to participatory budgeting.
+      </p>
+    {% else %}
+      <div class="newsletter-status-icon newsletter-status-icon-warning">!</div>
+      <h1 class="newsletter-status-title">Confirmation link not found</h1>
+      <p class="newsletter-status-lead">This confirmation link is invalid or has expired.</p>
+    {% endif %}
+    <a href="{{ url_for('main.home') }}" class="newsletter-secondary-button">Back to Pabulib</a>
+  </section>
+</main>
+{% endblock %}

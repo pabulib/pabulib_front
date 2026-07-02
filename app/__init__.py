@@ -74,6 +74,7 @@ def create_app():
 
     # Create database tables if they don't exist
     from .db import Base, engine, ensure_runtime_schema
+    from . import models  # noqa: F401
     from .services.pb_service import backfill_pbfile_derived_fields
 
     ensure_runtime_schema()

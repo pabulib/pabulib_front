@@ -40,7 +40,13 @@ except Exception:  # pragma: no cover
 
 from .__init__ import limiter
 from .db import get_session
-from .models import CheckerValidationCache, PBFile
+from .models import (
+    CheckerValidationCache,
+    NewsletterSubscriber,
+    NewsletterTemplate,
+    PBFile,
+    UploadMailLog,
+)
 from .routes_admin import _format_preview_tile  # reuse tile formatting
 from .routes_admin import _load_upload_settings  # reuse limits
 from .services.pb_service import (
@@ -70,6 +76,15 @@ from .services.blog_service import (
     get_blog_post as _get_blog_post,
     list_blog_posts as _list_blog_posts,
     list_blog_tags as _list_blog_tags,
+    _render_markdown as _render_markdown,
+)
+from .services.newsletter_service import (
+    build_plain_text as _newsletter_plain_text,
+    send_confirmation_email as _send_confirmation_email,
+    send_new_subscriber_notification as _send_new_subscriber_notification,
+    send_unsubscribe_feedback_notification as _send_unsubscribe_feedback_notification,
+    send_upload_notification_email as _send_upload_notification_email,
+    send_welcome_email as _send_welcome_email,
 )
 from .services.visualization_service import get_or_compute_visualization_data
 from .services.rule_comparison_service import get_or_compute_rule_comparison
@@ -106,6 +121,208 @@ from .utils.validation import (
 # Simple in-memory registry for zip jobs; zip files and progress json live on disk
 _ZIP_JOBS: Dict[str, Dict[str, Any]] = {}
 _ZIP_JOBS_LOCK = threading.Lock()
+
+NEWSLETTER_TEMPLATE_DEFAULTS = {
+    "header": {
+        "subject": "Email header",
+        "body_markdown": "",
+    },
+    "footer": {
+        "subject": "Email footer",
+        "body_markdown": (
+            "You received this email because you signed up for the Pabulib newsletter.\n\n"
+            "If you have any questions, you can reply to this email anytime.\n\n"
+            "© Pabulib 2026"
+        ),
+    },
+    "confirm": {
+        "subject": "Confirm your Pabulib newsletter signup",
+        "body_markdown": (
+            "Please confirm that you want to receive occasional Pabulib newsletter updates.\n\n"
+            "[Confirm newsletter signup]({{ confirm_url }})\n\n"
+            "_If it was not you, you can simply ignore this email. We will not add this address to the active newsletter list unless the link is confirmed._"
+        ),
+    },
+    "welcome": {
+        "subject": "Welcome to the Pabulib newsletter",
+        "body_markdown": (
+            "We are glad you decided to join the Pabulib newsletter. We will keep the updates short and focused on things that are actually useful.\n\n"
+            "**A first Pabulib fact:** Pabulib started in 2020. In 2026, that makes it six years old already.\n\n"
+            "In future emails, you can expect notes about:\n\n"
+            "- new datasets,\n"
+            "- changes on the website,\n"
+            "- tools and data format updates,\n"
+            "- blog posts and articles about participatory budgeting.\n\n"
+            "Happy to have you onboard!\n\n"
+            "Cheers,\n"
+            "Pabulib Team"
+        ),
+    },
+    "upload_received": {
+        "subject": "We received your Pabulib upload",
+        "body_markdown": (
+            "Hi {{ name }},\n\n"
+            "Thank you for sending us {{ file_count }} {{ file_word }} for Pabulib.\n\n"
+            "We have received your submission and will review it before publishing. "
+            "We will let you know as soon as the review is complete.\n\n"
+            "Files submitted:\n\n"
+            "{{ file_list }}\n\n"
+            "Best,\n\n"
+            "Pabulib Team"
+        ),
+    },
+    "upload_accepted": {
+        "subject": "Your Pabulib upload has been published",
+        "body_markdown": (
+            "Hi {{ name }},\n\n"
+            "Good news: we have just published {{ file_count }} {{ file_word }} from your submission.\n\n"
+            "Files published:\n\n"
+            "{{ file_list }}\n\n"
+            "Thank you for helping Pabulib grow.\n\n"
+            "Best,\n\n"
+            "Pabulib Team"
+        ),
+    },
+}
+
+
+def _get_newsletter_template(session, key: str) -> NewsletterTemplate:
+    defaults = NEWSLETTER_TEMPLATE_DEFAULTS[key]
+    template = (
+        session.query(NewsletterTemplate)
+        .filter(NewsletterTemplate.key == key)
+        .one_or_none()
+    )
+    if template is None:
+        template = NewsletterTemplate(
+            key=key,
+            subject=defaults["subject"],
+            body_markdown=defaults["body_markdown"],
+        )
+        session.add(template)
+        session.flush()
+    return template
+
+
+def _render_template_text(
+    text: str,
+    *,
+    name: str = "",
+    confirm_url: Optional[str] = None,
+    file_count: Optional[int] = None,
+    file_names: Optional[List[str]] = None,
+) -> str:
+    rendered = (text or "").replace("{{ name }}", name or "")
+    if confirm_url is not None:
+        rendered = rendered.replace("{{ confirm_url }}", confirm_url)
+    if file_count is not None:
+        clean_names = [n for n in (file_names or []) if n]
+        file_word = "file" if int(file_count) == 1 else "files"
+        file_list = "\n".join(f"- {n}" for n in clean_names) or "-"
+        rendered = rendered.replace("{{ file_count }}", str(int(file_count)))
+        rendered = rendered.replace("{{ file_word }}", file_word)
+        rendered = rendered.replace("{{ file_list }}", file_list)
+    return rendered
+
+
+def _record_upload_mail(
+    *,
+    event: str,
+    recipient_email: str,
+    subject: str,
+    file_names: List[str],
+    status: str,
+    reason: str,
+    recipient_name: str = "",
+    error: str = "",
+    admin_user_id: Optional[int] = None,
+) -> None:
+    try:
+        with get_session() as s:
+            s.add(
+                UploadMailLog(
+                    event=event,
+                    recipient_email=recipient_email,
+                    recipient_name=recipient_name or None,
+                    subject=subject[:255],
+                    file_count=len(file_names),
+                    file_names=json.dumps(file_names),
+                    status=status,
+                    reason=reason[:255],
+                    error=error or None,
+                    sent_at=datetime.utcnow() if status == "sent" else None,
+                    created_by_admin_id=admin_user_id,
+                )
+            )
+    except Exception:
+        current_app.logger.exception("Failed to record upload mail log")
+
+
+def _send_upload_template_mail(
+    *,
+    event: str,
+    recipient_email: str,
+    file_names: List[str],
+    reason: str,
+    recipient_name: str = "",
+    admin_user_id: Optional[int] = None,
+) -> None:
+    clean_names = [n for n in file_names if n]
+    if not clean_names:
+        return
+    display_name = recipient_name or "there"
+    with get_session() as s:
+        template = _get_newsletter_template(s, event)
+        header_template = _get_newsletter_template(s, "header")
+        footer_template = _get_newsletter_template(s, "footer")
+        subject = _render_template_text(
+            template.subject,
+            name=display_name,
+            file_count=len(clean_names),
+            file_names=clean_names,
+        )
+        body_markdown = _render_template_text(
+            template.body_markdown,
+            name=display_name,
+            file_count=len(clean_names),
+            file_names=clean_names,
+        )
+        header_markdown = _render_template_text(header_template.body_markdown)
+        footer_markdown = _render_template_text(footer_template.body_markdown)
+
+    status = "sent"
+    error = ""
+    try:
+        _send_upload_notification_email(
+            recipient_email=recipient_email,
+            subject=subject,
+            body_html=_render_markdown(body_markdown),
+            body_text=_newsletter_plain_text(body_markdown),
+            preheader=subject,
+            header_html=_render_markdown(header_markdown),
+            footer_html=_render_markdown(footer_markdown),
+            footer_text=_newsletter_plain_text(footer_markdown),
+        )
+    except Exception as exc:
+        status = "failed"
+        error = str(exc)
+        current_app.logger.warning(
+            "Upload mail %s to %s failed: %s",
+            event,
+            recipient_email,
+            exc,
+        )
+    _record_upload_mail(
+        event=event,
+        recipient_email=recipient_email,
+        recipient_name=recipient_name,
+        subject=subject,
+        file_names=clean_names,
+        status=status,
+        reason=reason,
+        error=error,
+        admin_user_id=admin_user_id,
+    )
 
 
 def _capture_public_submission_sentry(email: str, filenames: List[str]) -> None:
@@ -988,6 +1205,260 @@ def contact_page():
     return render_template("contact.html", now=datetime.now())
 
 
+@bp.get("/newsletter")
+def newsletter_page():
+    return render_template("newsletter.html")
+
+
+@bp.post("/newsletter/signup")
+@limiter.limit("8/minute; 80/day")
+def newsletter_signup():
+    try:
+        payload = request.get_json(force=True, silent=True) or {}
+    except Exception:
+        payload = {}
+
+    email = (payload.get("email") or request.form.get("email") or "").strip().lower()
+    name = (payload.get("name") or request.form.get("name") or "").strip()
+    name = re.sub(r"\s+", " ", name)[:120]
+    source = (
+        payload.get("source") or request.form.get("source") or "banner"
+    ).strip()[:64]
+    if not _validate_email_address(email):
+        return (
+            jsonify({"ok": False, "error": "Please enter a valid email address."}),
+            400,
+        )
+    if not name:
+        return (
+            jsonify({"ok": False, "error": "Please enter your name."}),
+            400,
+        )
+
+    now = datetime.utcnow()
+    confirm_token = uuid.uuid4().hex
+    unsubscribe_token = ""
+    confirm_subject = ""
+    confirm_body_markdown = ""
+    header_markdown = ""
+    footer_markdown = ""
+    with get_session() as s:
+        header_template = _get_newsletter_template(s, "header")
+        footer_template = _get_newsletter_template(s, "footer")
+        confirm_template = _get_newsletter_template(s, "confirm")
+        header_markdown = _render_template_text(header_template.body_markdown, name=name)
+        footer_markdown = _render_template_text(footer_template.body_markdown, name=name)
+        confirm_subject = _render_template_text(confirm_template.subject, name=name)
+        confirm_body_markdown = _render_template_text(
+            confirm_template.body_markdown,
+            name=name,
+        )
+        subscriber = (
+            s.query(NewsletterSubscriber)
+            .filter(NewsletterSubscriber.email == email)
+            .one_or_none()
+        )
+        if subscriber is not None and subscriber.status in {"active", "not_confirmed"}:
+            message = (
+                "This email is already subscribed."
+                if subscriber.status == "active"
+                else "This email is already waiting for confirmation. Please check your inbox."
+            )
+            return jsonify({"ok": False, "error": message}), 409
+        if subscriber is None:
+            subscriber = NewsletterSubscriber(
+                email=email,
+                name=name or None,
+                is_active=False,
+                status="not_confirmed",
+                unsubscribe_token=uuid.uuid4().hex,
+                confirm_token=confirm_token,
+                source=source or "banner",
+            )
+            s.add(subscriber)
+        else:
+            subscriber.is_active = False
+            subscriber.status = "not_confirmed"
+            subscriber.name = name
+            subscriber.confirm_token = confirm_token
+            subscriber.unsubscribed_at = None
+            subscriber.confirmed_at = None
+            subscriber.source = source or subscriber.source
+        unsubscribe_token = subscriber.unsubscribe_token
+
+    try:
+        _send_confirmation_email(
+            recipient_email=email,
+            recipient_name=name,
+            confirm_token=confirm_token,
+            unsubscribe_token=unsubscribe_token,
+            subject=confirm_subject,
+            body_html=_render_markdown(confirm_body_markdown),
+            body_text=_newsletter_plain_text(confirm_body_markdown),
+            header_html=_render_markdown(header_markdown),
+            footer_html=_render_markdown(footer_markdown),
+            footer_text=_newsletter_plain_text(footer_markdown),
+        )
+    except Exception as exc:
+        current_app.logger.exception("newsletter_confirmation_send_failed")
+        return (
+            jsonify(
+                {
+                    "ok": False,
+                    "error": "Signup was saved, but the confirmation email could not be sent.",
+                }
+            ),
+            500,
+        )
+
+    try:
+        _send_new_subscriber_notification(
+            admin_email=os.environ.get(
+                "NEWSLETTER_SIGNUP_NOTIFY_EMAIL", "itjaniszewski@gmail.com"
+            ),
+            subscriber_email=email,
+            subscriber_name=name,
+            status="not_confirmed",
+        )
+    except Exception:
+        current_app.logger.exception("newsletter_signup_notification_failed")
+
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Almost done. Please check your email and confirm your signup.",
+        }
+    )
+
+
+@bp.route("/newsletter/confirm/<token>")
+def newsletter_confirm(token: str):
+    clean_token = (token or "").strip()
+    if not re.fullmatch(r"[a-f0-9]{32}", clean_token):
+        abort(404)
+
+    found = False
+    already_confirmed = False
+    welcome_payload = None
+    with get_session() as s:
+        subscriber = (
+            s.query(NewsletterSubscriber)
+            .filter(NewsletterSubscriber.confirm_token == clean_token)
+            .one_or_none()
+        )
+        if subscriber is not None:
+            found = True
+            already_confirmed = subscriber.status == "active" and subscriber.is_active
+            subscriber.is_active = True
+            subscriber.status = "active"
+            subscriber.confirmed_at = subscriber.confirmed_at or datetime.utcnow()
+            subscriber.unsubscribed_at = None
+            if not already_confirmed:
+                header_template = _get_newsletter_template(s, "header")
+                footer_template = _get_newsletter_template(s, "footer")
+                welcome_template = _get_newsletter_template(s, "welcome")
+                header_markdown = _render_template_text(
+                    header_template.body_markdown,
+                    name=subscriber.name or "",
+                )
+                footer_markdown = _render_template_text(
+                    footer_template.body_markdown,
+                    name=subscriber.name or "",
+                )
+                welcome_body_markdown = _render_template_text(
+                    welcome_template.body_markdown,
+                    name=subscriber.name or "",
+                )
+                welcome_payload = {
+                    "recipient_email": subscriber.email,
+                    "recipient_name": subscriber.name or "",
+                    "unsubscribe_token": subscriber.unsubscribe_token,
+                    "subject": _render_template_text(
+                        welcome_template.subject,
+                        name=subscriber.name or "",
+                    ),
+                    "body_html": _render_markdown(welcome_body_markdown),
+                    "body_text": _newsletter_plain_text(welcome_body_markdown),
+                    "header_html": _render_markdown(header_markdown),
+                    "footer_html": _render_markdown(footer_markdown),
+                    "footer_text": _newsletter_plain_text(footer_markdown),
+                }
+
+    if welcome_payload:
+        try:
+            _send_welcome_email(**welcome_payload)
+        except Exception:
+            current_app.logger.exception("newsletter_welcome_send_failed")
+
+    return render_template(
+        "newsletter_confirm.html",
+        found=found,
+        already_confirmed=already_confirmed,
+    )
+
+
+@bp.route("/newsletter/unsubscribe/<token>", methods=["GET", "POST"])
+def newsletter_unsubscribe(token: str):
+    clean_token = (token or "").strip()
+    if not re.fullmatch(r"[a-f0-9]{32}", clean_token):
+        abort(404)
+
+    found = False
+    unsubscribed = False
+    subscriber_email = ""
+    subscriber_name = ""
+    comment = (request.form.get("comment") or "").strip()
+    if len(comment) > 2000:
+        comment = comment[:2000]
+    with get_session() as s:
+        subscriber = (
+            s.query(NewsletterSubscriber)
+            .filter(NewsletterSubscriber.unsubscribe_token == clean_token)
+            .one_or_none()
+        )
+        if subscriber is not None:
+            found = True
+            subscriber_email = subscriber.email
+            subscriber_name = subscriber.name or ""
+            if (
+                request.method == "POST"
+                or request.headers.get("List-Unsubscribe") == "One-Click"
+            ):
+                subscriber.is_active = False
+                subscriber.status = "unsubscribed"
+                subscriber.unsubscribed_at = datetime.utcnow()
+                unsubscribed = True
+
+    if (
+        request.method == "POST"
+        or request.headers.get("List-Unsubscribe") == "One-Click"
+    ):
+        if found:
+            try:
+                _send_unsubscribe_feedback_notification(
+                    admin_email=os.environ.get(
+                        "NEWSLETTER_UNSUBSCRIBE_NOTIFY_EMAIL",
+                        os.environ.get(
+                            "NEWSLETTER_SIGNUP_NOTIFY_EMAIL",
+                            "itjaniszewski@gmail.com",
+                        ),
+                    ),
+                    subscriber_email=subscriber_email,
+                    subscriber_name=subscriber_name,
+                    comment=comment,
+                )
+            except Exception:
+                current_app.logger.exception("newsletter_unsubscribe_feedback_failed")
+        if request.headers.get("List-Unsubscribe") == "One-Click":
+            return jsonify({"ok": found})
+    return render_template(
+        "newsletter_unsubscribe.html",
+        found=found,
+        unsubscribed=unsubscribed,
+        subscriber_email=subscriber_email,
+    )
+
+
 @bp.get("/upload")
 def upload_page():
     """Public page to validate .pb files and send them for acceptance."""
@@ -1329,7 +1800,10 @@ def upload_submit_selected():
         payload = {}
     files = payload.get("files") or []
     email = (payload.get("email") or "").strip()
+    submitter_name = re.sub(r"\s+", " ", (payload.get("name") or "").strip())[:120]
 
+    if not submitter_name:
+        return jsonify({"ok": False, "error": "Name required"}), 400
     if not _validate_email_address(email):
         return jsonify({"ok": False, "error": "Valid email required"}), 400
     if not isinstance(files, list) or not files:
@@ -1417,8 +1891,12 @@ def upload_submit_selected():
                 )
             except Exception:
                 pass
-            # Write sidecar marker with contributor email
-            marker = {"public_submission": True, "email": email}
+            # Write sidecar marker with contributor contact data
+            marker = {
+                "public_submission": True,
+                "email": email,
+                "name": submitter_name,
+            }
             (admin_tmp / f".{dest.name}.public.json").write_text(
                 json.dumps(marker), encoding="utf-8"
             )
@@ -1439,6 +1917,7 @@ def upload_submit_selected():
                 "public_submission_saved",
                 name=dest.name,
                 email=email,
+                submitter_name=submitter_name,
                 remote_addr=request.remote_addr,
             )
         except Exception as e:
@@ -1453,6 +1932,13 @@ def upload_submit_selected():
     if saved > 0:
         uploaded_names = [r["name"] for r in results if r.get("ok")]
         _capture_public_submission_sentry(email, uploaded_names)
+        _send_upload_template_mail(
+            event="upload_received",
+            recipient_email=email,
+            recipient_name=submitter_name,
+            file_names=uploaded_names,
+            reason="Public upload submitted for admin review.",
+        )
 
     return jsonify({"ok": True, "saved": saved, "results": results})
 
@@ -1586,6 +2072,9 @@ def upload_submit():
         return jsonify({"ok": False, "error": "No file part"}), 400
     f = request.files["file"]
     email = (request.form.get("email") or "").strip()
+    submitter_name = re.sub(r"\s+", " ", (request.form.get("name") or "").strip())[:120]
+    if not submitter_name:
+        return jsonify({"ok": False, "error": "Name required"}), 400
     if not _validate_email_address(email):
         return jsonify({"ok": False, "error": "Valid email required"}), 400
     name = (f.filename or "").strip()
@@ -1663,17 +2152,26 @@ def upload_submit():
         marker = {
             "public_submission": True,
             "email": email,
+            "name": submitter_name,
         }
         (admin_tmp / f".{dest.name}.public.json").write_text(
             json.dumps(marker), encoding="utf-8"
         )
 
         _capture_public_submission_sentry(email, [dest.name])
+        _send_upload_template_mail(
+            event="upload_received",
+            recipient_email=email,
+            recipient_name=submitter_name,
+            file_names=[dest.name],
+            reason="Public upload submitted for admin review.",
+        )
         _log_security_event(
             current_app.logger,
             "public_submission_saved",
             name=dest.name,
             email=email,
+            submitter_name=submitter_name,
             remote_addr=request.remote_addr,
         )
 

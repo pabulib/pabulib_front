@@ -37,12 +37,246 @@ from .models import (
     CheckerValidationCache,
     DownloadSnapshot,
     DownloadSnapshotFile,
+    NewsletterIssue,
+    NewsletterSubscriber,
+    NewsletterTemplate,
     PBCategory,
     PBBeneficiary,
     PBComment,
     PBFile,
+    UploadMailLog,
+)
+
+NEWSLETTER_TEMPLATE_DEFAULTS = {
+    "header": {
+        "label": "Shared email header",
+        "subject": "Email header",
+        "body_markdown": "",
+    },
+    "footer": {
+        "label": "Shared email footer",
+        "subject": "Email footer",
+        "body_markdown": (
+            "You received this email because you signed up for the Pabulib newsletter.\n\n"
+            "If you have any questions, you can reply to this email anytime.\n\n"
+            "© Pabulib 2026"
+        ),
+    },
+    "confirm": {
+        "label": "Confirmation email",
+        "subject": "Confirm your Pabulib newsletter signup",
+        "body_markdown": (
+            "Please confirm that you want to receive occasional Pabulib newsletter updates.\n\n"
+            "[Confirm newsletter signup]({{ confirm_url }})\n\n"
+            "_If it was not you, you can simply ignore this email. We will not add this address to the active newsletter list unless the link is confirmed._"
+        ),
+    },
+    "welcome": {
+        "label": "Welcome email",
+        "subject": "Welcome to the Pabulib newsletter",
+        "body_markdown": (
+            "We are glad you decided to join the Pabulib newsletter. We will keep the updates short and focused on things that are actually useful.\n\n"
+            "**A first Pabulib fact:** Pabulib started in 2020. In 2026, that makes it six years old already.\n\n"
+            "In future emails, you can expect notes about:\n\n"
+            "- new datasets,\n"
+            "- changes on the website,\n"
+            "- tools and data format updates,\n"
+            "- blog posts and articles about participatory budgeting.\n\n"
+            "Happy to have you onboard!\n\n"
+            "Cheers,\n"
+            "Pabulib Team"
+        ),
+    },
+    "upload_received": {
+        "label": "Upload received email",
+        "subject": "We received your Pabulib upload",
+        "body_markdown": (
+            "Hi {{ name }},\n\n"
+            "Thank you for sending us {{ file_count }} {{ file_word }} for Pabulib.\n\n"
+            "We have received your submission and will review it before publishing. "
+            "We will let you know as soon as the review is complete.\n\n"
+            "Files submitted:\n\n"
+            "{{ file_list }}\n\n"
+            "Best,\n\n"
+            "Pabulib Team"
+        ),
+    },
+    "upload_accepted": {
+        "label": "Upload published email",
+        "subject": "Your Pabulib upload has been published",
+        "body_markdown": (
+            "Hi {{ name }},\n\n"
+            "Good news: we have just published {{ file_count }} {{ file_word }} from your submission.\n\n"
+            "Files published:\n\n"
+            "{{ file_list }}\n\n"
+            "Thank you for helping Pabulib grow.\n\n"
+            "Best,\n\n"
+            "Pabulib Team"
+        ),
+    },
+}
+
+
+def _get_newsletter_template(session, key: str) -> NewsletterTemplate:
+    defaults = NEWSLETTER_TEMPLATE_DEFAULTS[key]
+    template = (
+        session.query(NewsletterTemplate)
+        .filter(NewsletterTemplate.key == key)
+        .one_or_none()
+    )
+    if template is None:
+        template = NewsletterTemplate(
+            key=key,
+            subject=defaults["subject"],
+            body_markdown=defaults["body_markdown"],
+        )
+        session.add(template)
+        session.flush()
+    return template
+
+
+def _render_upload_template_text(
+    text: str,
+    *,
+    file_count: int,
+    file_names: list[str],
+    name: str = "",
+) -> str:
+    file_word = "file" if file_count == 1 else "files"
+    file_list = "\n".join(f"- {name}" for name in file_names if name) or "-"
+    return (
+        (text or "")
+        .replace("{{ name }}", name or "")
+        .replace("{{ file_count }}", str(file_count))
+        .replace("{{ file_word }}", file_word)
+        .replace("{{ file_list }}", file_list)
+    )
+
+
+def _decode_upload_mail_file_names(value: str | None) -> list[str]:
+    if not value:
+        return []
+    try:
+        data = json.loads(value)
+        if isinstance(data, list):
+            return [str(item) for item in data if item]
+    except Exception:
+        pass
+    return [line.strip() for line in value.splitlines() if line.strip()]
+
+
+def _record_upload_mail(
+    *,
+    event: str,
+    recipient_email: str,
+    subject: str,
+    file_names: list[str],
+    status: str,
+    reason: str,
+    recipient_name: str = "",
+    error: str = "",
+    admin_user_id: Optional[int] = None,
+) -> None:
+    try:
+        with get_session() as s:
+            s.add(
+                UploadMailLog(
+                    event=event,
+                    recipient_email=recipient_email,
+                    recipient_name=recipient_name or None,
+                    subject=subject[:255],
+                    file_count=len(file_names),
+                    file_names=json.dumps(file_names),
+                    status=status,
+                    reason=reason[:255],
+                    error=error or None,
+                    sent_at=datetime.utcnow() if status == "sent" else None,
+                    created_by_admin_id=admin_user_id,
+                )
+            )
+    except Exception:
+        current_app.logger.exception("Failed to record upload mail log")
+
+
+def _send_upload_template_mail(
+    *,
+    event: str,
+    recipient_email: str,
+    file_names: list[str],
+    reason: str,
+    recipient_name: str = "",
+    admin_user_id: Optional[int] = None,
+) -> None:
+    clean_names = [name for name in file_names if name]
+    if not recipient_email or not clean_names:
+        return
+    display_name = recipient_name or "there"
+    with get_session() as s:
+        template = _get_newsletter_template(s, event)
+        header_template = _get_newsletter_template(s, "header")
+        footer_template = _get_newsletter_template(s, "footer")
+        subject = _render_upload_template_text(
+            template.subject,
+            name=display_name,
+            file_count=len(clean_names),
+            file_names=clean_names,
+        )
+        body_markdown = _render_upload_template_text(
+            template.body_markdown,
+            name=display_name,
+            file_count=len(clean_names),
+            file_names=clean_names,
+        )
+        header_markdown = header_template.body_markdown
+        footer_markdown = footer_template.body_markdown
+
+    status = "sent"
+    error = ""
+    try:
+        _send_upload_notification_email(
+            recipient_email=recipient_email,
+            subject=subject,
+            body_html=_render_markdown(body_markdown),
+            body_text=_newsletter_plain_text(body_markdown),
+            preheader=subject,
+            header_html=_render_markdown(header_markdown),
+            footer_html=_render_markdown(footer_markdown),
+            footer_text=_newsletter_plain_text(footer_markdown),
+        )
+    except Exception as exc:
+        status = "failed"
+        error = str(exc)
+        current_app.logger.warning(
+            "Upload mail %s to %s failed: %s",
+            event,
+            recipient_email,
+            exc,
+        )
+
+    _record_upload_mail(
+        event=event,
+        recipient_email=recipient_email,
+        recipient_name=recipient_name,
+        subject=subject,
+        file_names=clean_names,
+        status=status,
+        reason=reason,
+        error=error,
+        admin_user_id=admin_user_id,
+    )
+from .services.blog_service import (
+    get_blog_post as _get_blog_post,
+    list_blog_posts as _list_blog_posts,
+    _render_markdown as _render_markdown,
 )
 from .services import export_service, pb_service
+from .services.newsletter_service import (
+    build_plain_text as _newsletter_plain_text,
+    is_mail_configured as _newsletter_mail_configured,
+    personalize_newsletter_body as _personalize_newsletter_body,
+    send_newsletter_email as _send_newsletter_email,
+    send_upload_notification_email as _send_upload_notification_email,
+)
 from .services.pb_service import get_comment_usages as _get_comment_usages
 from .services.visualization_service import get_or_compute_visualization_data
 from .services.snapshot_service import (
@@ -908,6 +1142,411 @@ def admin_links():
     )
 
 
+@bp.route("/admin/newsletter", methods=["GET", "POST"])
+def admin_newsletter():
+    message = (request.args.get("message") or "").strip()
+    success = (request.args.get("success") or "").strip()
+    active_tab = (request.args.get("tab") or "compose").strip()
+    if active_tab not in {"compose", "sends", "subscribers", "templates"}:
+        active_tab = "compose"
+    posts = _list_blog_posts()
+    selected_slug = (request.args.get("blog_slug") or "").strip()
+    selected_post = (
+        _get_blog_post(selected_slug) if selected_slug else (posts[0] if posts else None)
+    )
+
+    form = {
+        "subject": (
+            f"Pabulib news: {selected_post.title}"
+            if selected_post
+            else "Pabulib newsletter"
+        ),
+        "preheader": selected_post.summary if selected_post else "Latest news from Pabulib.",
+        "body_markdown": selected_post.body_markdown if selected_post else "",
+        "source_blog_slug": selected_post.slug if selected_post else "",
+    }
+
+    if request.method == "POST":
+        action = (request.form.get("action") or "draft").strip()
+        subject = (request.form.get("subject") or "").strip()
+        preheader = (request.form.get("preheader") or "").strip()
+        body_markdown = (request.form.get("body_markdown") or "").strip()
+        source_blog_slug = (request.form.get("source_blog_slug") or "").strip() or None
+        selected_recipient_ids = {
+            int(value)
+            for value in request.form.getlist("recipient_ids")
+            if (value or "").isdigit()
+        }
+        form.update(
+            {
+                "subject": subject,
+                "preheader": preheader,
+                "body_markdown": body_markdown,
+                "source_blog_slug": source_blog_slug or "",
+            }
+        )
+
+        if not subject or not body_markdown:
+            message = "Subject and body are required."
+            success = "0"
+        elif action == "send" and not _newsletter_mail_configured():
+            message = "Newsletter saved as draft, but SMTP is not configured."
+            success = "0"
+            with get_session() as s:
+                s.add(
+                    NewsletterIssue(
+                        subject=subject,
+                        preheader=preheader,
+                        body_markdown=body_markdown,
+                        body_html=_render_markdown(body_markdown),
+                        source_blog_slug=source_blog_slug,
+                        status="draft",
+                        created_by_admin_id=session.get("admin_user_id"),
+                        last_error="SMTP is not configured.",
+                    )
+                )
+        else:
+            body_html = _render_markdown(body_markdown)
+            plain_text = _newsletter_plain_text(body_markdown)
+            with get_session() as s:
+                header_template = _get_newsletter_template(s, "header")
+                footer_template = _get_newsletter_template(s, "footer")
+                header_html = _render_markdown(header_template.body_markdown)
+                footer_html = _render_markdown(footer_template.body_markdown)
+                footer_text = _newsletter_plain_text(footer_template.body_markdown)
+                issue = NewsletterIssue(
+                    subject=subject,
+                    preheader=preheader,
+                    body_markdown=body_markdown,
+                    body_html=body_html,
+                    source_blog_slug=source_blog_slug,
+                    status="draft",
+                    created_by_admin_id=session.get("admin_user_id"),
+                )
+                s.add(issue)
+                s.flush()
+
+                if action == "send":
+                    subscribers_query = s.query(NewsletterSubscriber).filter(
+                        NewsletterSubscriber.status == "active",
+                        NewsletterSubscriber.is_active == True,  # noqa: E712
+                    )
+                    if selected_recipient_ids:
+                        subscribers_query = subscribers_query.filter(
+                            NewsletterSubscriber.id.in_(selected_recipient_ids)
+                        )
+                    else:
+                        subscribers_query = subscribers_query.filter(False)
+                    subscribers = subscribers_query.order_by(
+                        NewsletterSubscriber.created_at.asc()
+                    ).all()
+                    issue.recipient_count = len(subscribers)
+                    issue.status = "sending"
+                    s.flush()
+
+                    sent_count = 0
+                    failed_count = 0
+                    last_error = None
+                    if not subscribers:
+                        issue.status = "draft"
+                        issue.last_error = "No active recipients selected."
+                        message = "No active recipients selected."
+                        success = "0"
+                    else:
+                        for subscriber in subscribers:
+                            try:
+                                _send_newsletter_email(
+                                    recipient_email=subscriber.email,
+                                    subject=subject,
+                                    body_html=body_html,
+                                    body_text=plain_text,
+                                    unsubscribe_token=subscriber.unsubscribe_token,
+                                    recipient_name=subscriber.name or "",
+                                    preheader=preheader,
+                                    header_html=header_html,
+                                    footer_html=footer_html,
+                                    footer_text=footer_text,
+                                )
+                                sent_count += 1
+                            except Exception as exc:
+                                failed_count += 1
+                                last_error = f"{subscriber.email}: {exc}"
+
+                        issue.sent_count = sent_count
+                        issue.failed_count = failed_count
+                        issue.last_error = last_error
+                        issue.sent_at = datetime.utcnow()
+                        issue.status = "sent" if failed_count == 0 else "partial"
+                        message = f"Newsletter sent to {sent_count} subscriber(s)."
+                        if failed_count:
+                            message += f" {failed_count} failed."
+                        success = "1" if sent_count else "0"
+                else:
+                    message = "Newsletter draft saved."
+                    success = "1"
+
+            return redirect(
+                url_for(
+                    "admin.admin_newsletter",
+                    message=message,
+                    success=success,
+                    blog_slug=source_blog_slug or "",
+                )
+            )
+
+    with get_session() as s:
+        subscriber_count = (
+            s.query(func.count(NewsletterSubscriber.id))
+            .filter(
+                NewsletterSubscriber.status == "active",
+                NewsletterSubscriber.is_active == True,  # noqa: E712
+            )
+            .scalar()
+            or 0
+        )
+        status_rows = (
+            s.query(NewsletterSubscriber.status, func.count(NewsletterSubscriber.id))
+            .group_by(NewsletterSubscriber.status)
+            .all()
+        )
+        status_counts = {status or "unknown": int(count or 0) for status, count in status_rows}
+        issues = (
+            s.query(NewsletterIssue)
+            .order_by(NewsletterIssue.created_at.desc())
+            .limit(20)
+            .all()
+        )
+        subscribers = (
+            s.query(NewsletterSubscriber)
+            .order_by(
+                NewsletterSubscriber.status.asc(),
+                NewsletterSubscriber.created_at.desc(),
+            )
+            .all()
+        )
+        active_subscribers = (
+            s.query(NewsletterSubscriber)
+            .filter(
+                NewsletterSubscriber.status == "active",
+                NewsletterSubscriber.is_active == True,  # noqa: E712
+            )
+            .order_by(NewsletterSubscriber.created_at.asc())
+            .all()
+        )
+        templates = {
+            key: _get_newsletter_template(s, key)
+            for key in NEWSLETTER_TEMPLATE_DEFAULTS
+        }
+
+    preview_name = next((sub.name for sub in subscribers if sub.name), "Name")
+
+    return render_template(
+        "admin/newsletter.html",
+        form=form,
+        posts=posts,
+        issues=issues,
+        subscribers=subscribers,
+        active_subscribers=active_subscribers,
+        subscriber_count=int(subscriber_count),
+        status_counts=status_counts,
+        mail_configured=_newsletter_mail_configured(),
+        preview_name=preview_name,
+        active_tab=active_tab,
+        templates=templates,
+        template_defaults=NEWSLETTER_TEMPLATE_DEFAULTS,
+        message=message,
+        success=success,
+    )
+
+
+@bp.post("/admin/newsletter/templates")
+def admin_newsletter_templates_update():
+    confirm_body = (request.form.get("confirm_body_markdown") or "").strip()
+    if "{{ confirm_url }}" not in confirm_body:
+        return redirect(
+            url_for(
+                "admin.admin_newsletter",
+                tab="templates",
+                message="Confirmation email must include {{ confirm_url }}.",
+                success=0,
+            )
+        )
+
+    updated = 0
+    with get_session() as s:
+        for key in NEWSLETTER_TEMPLATE_DEFAULTS:
+            default_subject = NEWSLETTER_TEMPLATE_DEFAULTS[key]["subject"]
+            subject = (request.form.get(f"{key}_subject") or default_subject).strip()
+            body_markdown = (request.form.get(f"{key}_body_markdown") or "").strip()
+            if not subject or (key != "header" and not body_markdown):
+                continue
+            template = _get_newsletter_template(s, key)
+            template.subject = subject[:255]
+            template.body_markdown = body_markdown
+            updated += 1
+
+    return redirect(
+        url_for(
+            "admin.admin_newsletter",
+            tab="templates",
+            message=f"Updated {updated} email template(s).",
+            success=1 if updated else 0,
+        )
+    )
+
+
+@bp.get("/admin/upload-mails")
+def admin_upload_mails():
+    message = (request.args.get("message") or "").strip()
+    success = (request.args.get("success") or "").strip()
+    upload_template_keys = ("upload_received", "upload_accepted")
+    with get_session() as s:
+        logs = (
+            s.query(UploadMailLog)
+            .order_by(UploadMailLog.created_at.desc())
+            .limit(200)
+            .all()
+        )
+        templates = {
+            key: _get_newsletter_template(s, key)
+            for key in upload_template_keys
+        }
+        status_rows = (
+            s.query(UploadMailLog.status, func.count(UploadMailLog.id))
+            .group_by(UploadMailLog.status)
+            .all()
+        )
+    status_counts = {status or "unknown": int(count or 0) for status, count in status_rows}
+    rows = [
+        {
+            "id": log.id,
+            "event": log.event,
+            "recipient_email": log.recipient_email,
+            "recipient_name": log.recipient_name or "",
+            "subject": log.subject,
+            "file_count": log.file_count,
+            "file_names": _decode_upload_mail_file_names(log.file_names),
+            "status": log.status,
+            "reason": log.reason,
+            "error": log.error,
+            "created_at": log.created_at,
+            "sent_at": log.sent_at,
+            "created_by_admin_id": log.created_by_admin_id,
+        }
+        for log in logs
+    ]
+    return render_template(
+        "admin/upload_mails.html",
+        rows=rows,
+        templates=templates,
+        template_defaults={
+            key: NEWSLETTER_TEMPLATE_DEFAULTS[key]
+            for key in upload_template_keys
+        },
+        status_counts=status_counts,
+        mail_configured=_newsletter_mail_configured(),
+        message=message,
+        success=success,
+    )
+
+
+@bp.post("/admin/upload-mails/templates")
+def admin_upload_mail_templates_update():
+    updated = 0
+    with get_session() as s:
+        for key in ("upload_received", "upload_accepted"):
+            default_subject = NEWSLETTER_TEMPLATE_DEFAULTS[key]["subject"]
+            subject = (request.form.get(f"{key}_subject") or default_subject).strip()
+            body_markdown = (request.form.get(f"{key}_body_markdown") or "").strip()
+            if not subject or not body_markdown:
+                continue
+            template = _get_newsletter_template(s, key)
+            template.subject = subject[:255]
+            template.body_markdown = body_markdown
+            updated += 1
+
+    return redirect(
+        url_for(
+            "admin.admin_upload_mails",
+            message=f"Updated {updated} upload email template(s).",
+            success=1 if updated else 0,
+        )
+    )
+
+
+@bp.post("/admin/newsletter/subscribers/<int:subscriber_id>/update")
+def admin_newsletter_subscriber_update(subscriber_id: int):
+    allowed_statuses = {"active", "not_confirmed", "unsubscribed"}
+    status = (request.form.get("status") or "").strip()
+    name = re.sub(r"\s+", " ", (request.form.get("name") or "").strip())[:120]
+
+    if status not in allowed_statuses:
+        return redirect(
+            url_for(
+                "admin.admin_newsletter",
+                tab="subscribers",
+                message="Invalid subscriber status.",
+                success=0,
+            )
+        )
+
+    updated = False
+    with get_session() as s:
+        subscriber = (
+            s.query(NewsletterSubscriber)
+            .filter(NewsletterSubscriber.id == subscriber_id)
+            .one_or_none()
+        )
+        if subscriber is not None:
+            updated = True
+            subscriber.name = name or None
+            subscriber.status = status
+            if status == "active":
+                subscriber.is_active = True
+                subscriber.confirmed_at = subscriber.confirmed_at or datetime.utcnow()
+                subscriber.unsubscribed_at = None
+            elif status == "not_confirmed":
+                subscriber.is_active = False
+                subscriber.confirmed_at = None
+                subscriber.unsubscribed_at = None
+                subscriber.confirm_token = subscriber.confirm_token or uuid.uuid4().hex
+            elif status == "unsubscribed":
+                subscriber.is_active = False
+                subscriber.unsubscribed_at = subscriber.unsubscribed_at or datetime.utcnow()
+
+    return redirect(
+        url_for(
+            "admin.admin_newsletter",
+            tab="subscribers",
+            message="Subscriber updated." if updated else "Subscriber not found.",
+            success=1 if updated else 0,
+        )
+    )
+
+
+@bp.post("/admin/newsletter/subscribers/<int:subscriber_id>/delete")
+def admin_newsletter_subscriber_delete(subscriber_id: int):
+    deleted = False
+    with get_session() as s:
+        subscriber = (
+            s.query(NewsletterSubscriber)
+            .filter(NewsletterSubscriber.id == subscriber_id)
+            .one_or_none()
+        )
+        if subscriber is not None:
+            deleted = True
+            s.delete(subscriber)
+
+    return redirect(
+        url_for(
+            "admin.admin_newsletter",
+            tab="subscribers",
+            message="Subscriber deleted." if deleted else "Subscriber not found.",
+            success=1 if deleted else 0,
+        )
+    )
+
+
 @bp.route("/admin/deleted")
 def admin_deleted():
     # Fetch all deleted/archived files (is_current = False)
@@ -1263,12 +1902,15 @@ def _list_tmp_tiles() -> list[dict]:
                         marker.get("public_submission")
                     )
                     tile_data["submitted_email"] = marker.get("email") or ""
+                    tile_data["submitted_name"] = marker.get("name") or ""
                 else:
                     tile_data["public_submission"] = False
                     tile_data["submitted_email"] = ""
+                    tile_data["submitted_name"] = ""
             except Exception:
                 tile_data["public_submission"] = False
                 tile_data["submitted_email"] = ""
+                tile_data["submitted_name"] = ""
 
             # Add validation - check for cached validation first
             validation_cache_path = _tmp_validation_cache_path(p.name)
@@ -1790,6 +2432,21 @@ def upload_tiles_ingest():
 
     tmp_validation = _load_tmp_validation_cache(tmp_path)
     tmp_public_marker = _tmp_public_marker_path(name)
+    submitted_email = ""
+    submitted_name = ""
+    if tmp_public_marker.exists():
+        try:
+            marker_data = json.loads(tmp_public_marker.read_text(encoding="utf-8"))
+            if marker_data.get("public_submission"):
+                submitted_email = (marker_data.get("email") or "").strip()
+                submitted_name = re.sub(
+                    r"\s+",
+                    " ",
+                    (marker_data.get("name") or "").strip(),
+                )[:120]
+        except Exception:
+            submitted_email = ""
+            submitted_name = ""
 
     # Parse at tmp first; if parsing fails, don't move
     try:
@@ -2170,6 +2827,16 @@ def upload_tiles_ingest():
         pb_service.invalidate_caches()
     except Exception:
         pass
+
+    if submitted_email:
+        _send_upload_template_mail(
+            event="upload_accepted",
+            recipient_email=submitted_email,
+            recipient_name=submitted_name,
+            file_names=[canonical_name],
+            reason="Admin accepted and published a public upload.",
+            admin_user_id=session.get("admin_user_id"),
+        )
 
     try:
         _tmp_validation_cache_path(name).unlink(missing_ok=True)

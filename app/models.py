@@ -36,6 +36,112 @@ class AdminUser(Base):
     )
 
 
+class NewsletterSubscriber(Base):
+    __tablename__ = "newsletter_subscribers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(
+        String(254), nullable=False, unique=True, index=True
+    )
+    name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), default="active", nullable=False, index=True
+    )
+    unsubscribe_token: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, index=True
+    )
+    confirm_token: Mapped[Optional[str]] = mapped_column(
+        String(64), nullable=True, unique=True, index=True
+    )
+    source: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+    confirmed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    unsubscribed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_newsletter_subscribers_active_created", "is_active", "created_at"),
+    )
+
+
+class NewsletterIssue(Base):
+    __tablename__ = "newsletter_issues"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    preheader: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    body_html: Mapped[str] = mapped_column(MEDIUMTEXT, nullable=False)
+    source_blog_slug: Mapped[Optional[str]] = mapped_column(
+        String(255), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), default="draft", nullable=False, index=True
+    )
+    recipient_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sent_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+    sent_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime, nullable=True, index=True
+    )
+    created_by_admin_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("admin_users.id"), nullable=True
+    )
+
+    __table_args__ = (Index("ix_newsletter_issues_created_at", "created_at"),)
+
+
+class NewsletterTemplate(Base):
+    __tablename__ = "newsletter_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+
+class UploadMailLog(Base):
+    __tablename__ = "upload_mail_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    recipient_email: Mapped[str] = mapped_column(String(254), nullable=False, index=True)
+    recipient_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    file_names: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(32), default="pending", nullable=False, index=True
+    )
+    reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, index=True
+    )
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_by_admin_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("admin_users.id"), nullable=True
+    )
+
+    __table_args__ = (
+        Index("ix_upload_mail_logs_event_created", "event", "created_at"),
+    )
+
+
 class PBFile(Base):
     __tablename__ = "pb_files"
 

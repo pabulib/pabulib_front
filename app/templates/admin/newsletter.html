@@ -1,0 +1,481 @@
+{% extends 'base.html' %}
+{% block bodyClass %}admin{% endblock %}
+{% block title %}Admin - Newsletter{% endblock %}
+
+{% block body %}
+{% include 'admin/_navbar.html' %}
+
+<div class="admin-newsletter-page w-full max-w-none px-6 lg:px-10 py-6">
+  <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between mb-5">
+    <div>
+      <h1 class="text-3xl font-bold text-slate-800">Newsletter</h1>
+      <p class="text-sm text-slate-500">{{ subscriber_count }} active subscriber{{ '' if subscriber_count == 1 else 's' }}</p>
+      <div class="mt-2 flex flex-wrap gap-2 text-xs">
+        <span class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 font-semibold text-emerald-700">Active: {{ status_counts.get('active', 0) }}</span>
+        <span class="rounded-md border border-amber-200 bg-amber-50 px-2 py-1 font-semibold text-amber-800">Not confirmed: {{ status_counts.get('not_confirmed', 0) }}</span>
+        <span class="rounded-md border border-slate-200 bg-slate-100 px-2 py-1 font-semibold text-slate-700">Unsubscribed: {{ status_counts.get('unsubscribed', 0) }}</span>
+      </div>
+    </div>
+    <div class="text-sm">
+      {% if mail_configured %}
+        <span class="inline-flex rounded-md bg-emerald-50 px-3 py-1.5 font-medium text-emerald-700 border border-emerald-200">SMTP configured</span>
+      {% else %}
+        <span class="inline-flex rounded-md bg-amber-50 px-3 py-1.5 font-medium text-amber-800 border border-amber-200">SMTP not configured</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if message %}
+    <div class="mb-5 rounded-md border px-4 py-3 text-sm {{ 'border-emerald-200 bg-emerald-50 text-emerald-800' if success == '1' else 'border-amber-200 bg-amber-50 text-amber-800' }}">
+      {{ message }}
+    </div>
+  {% endif %}
+
+  <nav class="mb-5 flex flex-wrap gap-2">
+    <a href="{{ url_for('admin.admin_newsletter', tab='compose') }}" class="rounded-md px-3 py-2 text-sm font-semibold {{ 'bg-slate-900 text-white' if active_tab == 'compose' else 'border border-slate-300 text-slate-700 hover:bg-slate-50' }}">Compose</a>
+    <a href="{{ url_for('admin.admin_newsletter', tab='sends') }}" class="rounded-md px-3 py-2 text-sm font-semibold {{ 'bg-slate-900 text-white' if active_tab == 'sends' else 'border border-slate-300 text-slate-700 hover:bg-slate-50' }}">Recent sends</a>
+    <a href="{{ url_for('admin.admin_newsletter', tab='subscribers') }}" class="rounded-md px-3 py-2 text-sm font-semibold {{ 'bg-slate-900 text-white' if active_tab == 'subscribers' else 'border border-slate-300 text-slate-700 hover:bg-slate-50' }}">Subscribers</a>
+    <a href="{{ url_for('admin.admin_newsletter', tab='templates') }}" class="rounded-md px-3 py-2 text-sm font-semibold {{ 'bg-slate-900 text-white' if active_tab == 'templates' else 'border border-slate-300 text-slate-700 hover:bg-slate-50' }}">Email templates</a>
+  </nav>
+
+  {% if active_tab == 'compose' %}
+  <section class="bg-white border border-slate-200 rounded-lg p-5 xl:p-6">
+    <form method="post" action="{{ url_for('admin.admin_newsletter') }}" class="space-y-5">
+      <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+      <input type="hidden" name="source_blog_slug" value="{{ form.source_blog_slug }}">
+
+      <div>
+        <label for="blogSource" class="block text-sm font-medium text-slate-700 mb-1">Use blog post</label>
+        <select id="blogSource" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm" onchange="if(this.value){ window.location='{{ url_for('admin.admin_newsletter') }}?blog_slug=' + encodeURIComponent(this.value); }">
+          {% for post in posts %}
+            <option value="{{ post.slug }}" {{ 'selected' if post.slug == form.source_blog_slug else '' }}>{{ post.published_on.isoformat() }} - {{ post.title }}</option>
+          {% else %}
+            <option value="">No blog posts found</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="subject" class="block text-sm font-medium text-slate-700 mb-1">Subject</label>
+        <input id="subject" name="subject" value="{{ form.subject }}" required maxlength="255" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+      </div>
+
+      <div>
+        <label for="preheader" class="block text-sm font-medium text-slate-700 mb-1">Preview text</label>
+        <input id="preheader" name="preheader" value="{{ form.preheader }}" maxlength="255" class="w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+      </div>
+
+      <div>
+        <label for="body_markdown" class="block text-sm font-medium text-slate-700 mb-1">Body</label>
+        <textarea id="body_markdown" name="body_markdown" required rows="24" class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm">{{ form.body_markdown }}</textarea>
+      </div>
+
+      <section class="rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-slate-800">Recipients</h2>
+            <p class="text-xs text-slate-500">
+              Will send to <span id="newsletterRecipientCount">{{ active_subscribers|length }}</span> active subscriber{{ '' if active_subscribers|length == 1 else 's' }}.
+            </p>
+          </div>
+          {% if active_subscribers %}
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
+            <input id="newsletterRecipientSelectAll" type="checkbox" checked class="h-4 w-4 rounded border-slate-300">
+            Select all
+          </label>
+          {% endif %}
+        </div>
+        {% if active_subscribers %}
+          <div class="mt-3 max-h-52 overflow-y-auto rounded-md border border-slate-200 bg-white">
+            {% for subscriber in active_subscribers %}
+              <label class="flex items-center gap-3 border-b border-slate-100 px-3 py-2 text-sm last:border-b-0">
+                <input type="checkbox" name="recipient_ids" value="{{ subscriber.id }}" checked class="newsletter-recipient h-4 w-4 rounded border-slate-300">
+                <span class="min-w-0 flex-1">
+                  <span class="font-medium text-slate-800">{{ subscriber.email }}</span>
+                  {% if subscriber.name %}
+                    <span class="text-slate-500">- {{ subscriber.name }}</span>
+                  {% endif %}
+                </span>
+              </label>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">There are no active subscribers yet.</p>
+        {% endif %}
+      </section>
+
+      <div class="flex flex-wrap gap-3">
+        <button type="button" id="previewMailBtn" class="rounded-md border border-indigo-300 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">Preview mail</button>
+        <button type="submit" name="action" value="draft" class="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Save draft</button>
+        <button type="submit" name="action" value="send" class="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800" onclick="return confirm('Send this newsletter to the selected active subscribers?');" {{ 'disabled' if subscriber_count == 0 else '' }}>Send newsletter</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if active_tab == 'sends' %}
+  <section class="bg-white border border-slate-200 rounded-lg p-5">
+    <div class="flex items-center justify-between gap-4 mb-4">
+      <h2 class="text-xl font-semibold text-slate-800">Recent sends</h2>
+      <span class="text-sm text-slate-500">{{ issues|length }} shown</span>
+    </div>
+    <div class="space-y-3">
+      {% for issue in issues %}
+        <div class="border border-slate-200 rounded-md p-4">
+          <p class="text-sm font-semibold text-slate-800">{{ issue.subject }}</p>
+          <p class="text-xs text-slate-500 mt-1">{{ issue.created_at.strftime('%Y-%m-%d %H:%M') if issue.created_at else '' }} - {{ issue.status }}</p>
+          <p class="text-xs text-slate-600 mt-2">{{ issue.sent_count }}/{{ issue.recipient_count }} sent{% if issue.failed_count %}, {{ issue.failed_count }} failed{% endif %}</p>
+          {% if issue.last_error %}
+            <p class="text-xs text-red-700 mt-2 break-words">{{ issue.last_error }}</p>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="text-sm text-slate-500">No newsletters yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if active_tab == 'subscribers' %}
+  <section class="mt-6 bg-white border border-slate-200 rounded-lg p-5">
+    <div class="flex items-center justify-between gap-4 mb-4">
+      <h2 class="text-xl font-semibold text-slate-800">Subscribers</h2>
+      <span class="text-sm text-slate-500">{{ subscribers|length }} total</span>
+    </div>
+    <div class="admin-newsletter-table overflow-x-auto">
+      <table class="min-w-full text-sm">
+        <thead class="bg-slate-50 text-slate-600">
+          <tr>
+            <th class="px-3 py-2 text-left font-semibold">Email</th>
+            <th class="px-3 py-2 text-left font-semibold">Name</th>
+            <th class="px-3 py-2 text-left font-semibold">Signed up</th>
+            <th class="px-3 py-2 text-left font-semibold">Confirmed</th>
+            <th class="px-3 py-2 text-left font-semibold">Unsubscribed</th>
+            <th class="px-3 py-2 text-left font-semibold">Source</th>
+            <th class="px-3 py-2 text-left font-semibold">Status</th>
+            <th class="px-3 py-2 text-left font-semibold">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="text-slate-800">
+          {% for subscriber in subscribers %}
+            <tr class="border-t border-slate-200">
+              <td class="px-3 py-2">{{ subscriber.email }}</td>
+              <td class="px-3 py-2">
+                <span class="subscriber-read">{{ subscriber.name or '—' }}</span>
+                <input form="subscriberUpdate{{ subscriber.id }}" name="name" value="{{ subscriber.name or '' }}" maxlength="120" class="subscriber-edit hidden w-40 rounded-md border border-slate-300 px-2 py-1 text-sm" placeholder="Name">
+              </td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ subscriber.created_at.strftime('%Y-%m-%d %H:%M') if subscriber.created_at else '—' }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ subscriber.confirmed_at.strftime('%Y-%m-%d %H:%M') if subscriber.confirmed_at else '—' }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">{{ subscriber.unsubscribed_at.strftime('%Y-%m-%d %H:%M') if subscriber.unsubscribed_at else '—' }}</td>
+              <td class="px-3 py-2">{{ subscriber.source or '—' }}</td>
+              <td class="px-3 py-2">
+                <span class="subscriber-read">
+                  {% if subscriber.status == 'active' %}
+                    <span class="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">Active</span>
+                  {% elif subscriber.status == 'not_confirmed' %}
+                    <span class="rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 border border-amber-200">Not confirmed</span>
+                  {% else %}
+                    <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 border border-slate-200">{{ subscriber.status|replace('_', ' ')|title }}</span>
+                  {% endif %}
+                </span>
+                <select form="subscriberUpdate{{ subscriber.id }}" name="status" class="subscriber-edit hidden w-36 rounded-md border border-slate-300 px-2 py-1 text-sm">
+                  <option value="active" {{ 'selected' if subscriber.status == 'active' else '' }}>Active</option>
+                  <option value="not_confirmed" {{ 'selected' if subscriber.status == 'not_confirmed' else '' }}>Not confirmed</option>
+                  <option value="unsubscribed" {{ 'selected' if subscriber.status == 'unsubscribed' else '' }}>Unsubscribed</option>
+                </select>
+              </td>
+              <td class="px-3 py-2">
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="subscriber-read rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" data-subscriber-edit>Edit</button>
+                  <form id="subscriberUpdate{{ subscriber.id }}" method="post" action="{{ url_for('admin.admin_newsletter_subscriber_update', subscriber_id=subscriber.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+                    <button type="submit" class="subscriber-edit hidden rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Save</button>
+                  </form>
+                  <button type="button" class="subscriber-edit hidden rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" data-subscriber-cancel>Cancel</button>
+                  <form class="subscriber-edit hidden" method="post" action="{{ url_for('admin.admin_newsletter_subscriber_delete', subscriber_id=subscriber.id) }}" onsubmit="return confirm('Delete this subscriber permanently?');">
+                    <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+                    <button type="submit" class="rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="8" class="px-3 py-6 text-center text-slate-500">No subscribers yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if active_tab == 'templates' %}
+  <section class="bg-white border border-slate-200 rounded-lg p-5">
+    <div class="mb-4">
+      <h2 class="text-xl font-semibold text-slate-800">Email templates</h2>
+      <p class="text-sm text-slate-500 mt-1">Use <code>{{ '{{ name }}' }}</code> for the subscriber name. The confirmation template must include <code>{{ '{{ confirm_url }}' }}</code>.</p>
+    </div>
+    <form method="post" action="{{ url_for('admin.admin_newsletter_templates_update') }}" class="space-y-6">
+      <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+      {% for key, meta in template_defaults.items() %}
+        {% set template = templates[key] %}
+        <div class="rounded-lg border border-slate-200 p-4">
+          <h3 class="text-lg font-semibold text-slate-800 mb-3">{{ meta.label }}</h3>
+          {% if key not in ['header', 'footer'] %}
+          <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ key }}_subject">Subject</label>
+          <input id="{{ key }}_subject" name="{{ key }}_subject" value="{{ template.subject }}" maxlength="255" required class="mb-4 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+          {% endif %}
+          <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ key }}_body">Body</label>
+          <textarea id="{{ key }}_body" name="{{ key }}_body_markdown" rows="8" {{ 'required' if key != 'header' else '' }} class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm">{{ template.body_markdown }}</textarea>
+          <button type="button" class="mt-3 rounded-md border border-indigo-300 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50" data-template-preview="{{ key }}">Preview mail</button>
+        </div>
+      {% endfor %}
+      <button type="submit" class="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">Save templates</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+
+<div id="mailPreviewModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 p-4">
+  <div class="mx-auto flex max-h-[92vh] max-w-3xl flex-col rounded-lg bg-white shadow-2xl">
+    <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+      <h2 class="text-lg font-semibold text-slate-900">Email preview</h2>
+      <button type="button" id="mailPreviewClose" class="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Close</button>
+    </div>
+    <div class="mail-preview-body overflow-y-auto bg-slate-50 p-5">
+      <div id="mailPreviewFrame" class="mx-auto max-w-[680px]"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const modal = document.getElementById('mailPreviewModal');
+    const frame = document.getElementById('mailPreviewFrame');
+    const close = document.getElementById('mailPreviewClose');
+    if (!modal || !frame || !close) return;
+
+    function escapeHtml(value) {
+      return String(value || '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
+    }
+
+    function renderMarkdownLite(markdown) {
+      function inline(text) {
+        return escapeHtml(text)
+          .replace(/`([^`]+)`/g, '<code style="font-family:Menlo,Consolas,monospace;background:#eff6ff;color:#1e3a8a;border-radius:5px;padding:2px 5px;font-size:0.92em;">$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong style="font-weight:800;color:#0f172a;">$1</strong>')
+          .replace(/_([^_]+)_/g, '<em style="color:#64748b;font-style:italic;">$1</em>')
+          .replace(/\*([^*]+)\*/g, '<em style="color:#64748b;font-style:italic;">$1</em>')
+          .replace(/\[Confirm newsletter signup\]\(([^)]+)\)/g, '<a href="$1" style="display:inline-block;margin:4px 0 18px 0;background:#4338ca;color:#ffffff;font-weight:800;text-decoration:none;border-radius:8px;padding:13px 18px;">Confirm newsletter signup</a>')
+          .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" style="color:#4338ca;font-weight:700;text-decoration:none;">$1</a>');
+      }
+      const lines = String(markdown || '').replace(/\r\n/g, '\n').trim().split('\n');
+      const html = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) {
+          i += 1;
+          continue;
+        }
+        if (/^---+$/.test(line.trim())) {
+          html.push('<hr style="border:0;border-top:1px solid #e2e8f0;margin:28px 0;">');
+          i += 1;
+          continue;
+        }
+        if (/^```/.test(line.trim())) {
+          const code = [];
+          i += 1;
+          while (i < lines.length && !/^```/.test(lines[i].trim())) {
+            code.push(lines[i]);
+            i += 1;
+          }
+          i += 1;
+          html.push(`<pre style="margin:18px 0;padding:16px;overflow:auto;border-radius:8px;background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.55;"><code style="font-family:Menlo,Consolas,monospace;">${escapeHtml(code.join('\n'))}</code></pre>`);
+          continue;
+        }
+        const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+        if (heading) {
+          const level = heading[1].length;
+          const size = level === 1 ? '30px' : (level === 2 ? '23px' : '19px');
+          html.push(`<h${level} style="margin:${level === 1 ? '0' : '30px'} 0 12px 0;font-size:${size};line-height:1.25;color:#0f172a;font-weight:800;">${inline(heading[2])}</h${level}>`);
+          i += 1;
+          continue;
+        }
+        if (/^>\s+/.test(line)) {
+          const quote = [];
+          while (i < lines.length && /^>\s+/.test(lines[i])) {
+            quote.push(lines[i].replace(/^>\s+/, ''));
+            i += 1;
+          }
+          html.push(`<blockquote style="margin:22px 0;padding:14px 18px;border-left:4px solid #4f46e5;background:#eef2ff;color:#334155;border-radius:0 8px 8px 0;"><p style="margin:0;">${inline(quote.join(' '))}</p></blockquote>`);
+          continue;
+        }
+        if (/^\s*[-*]\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+            items.push(lines[i].replace(/^\s*[-*]\s+/, ''));
+            i += 1;
+          }
+          html.push(`<ul style="margin:0 0 18px 0;padding:0 0 0 24px;">${items.map((item) => `<li style="margin:0 0 8px 0;padding-left:4px;">${inline(item)}</li>`).join('')}</ul>`);
+          continue;
+        }
+        if (/^\s*\d+\.\s+/.test(line)) {
+          const items = [];
+          while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+            items.push(lines[i].replace(/^\s*\d+\.\s+/, ''));
+            i += 1;
+          }
+          html.push(`<ol style="margin:0 0 18px 0;padding:0 0 0 24px;">${items.map((item) => `<li style="margin:0 0 8px 0;padding-left:4px;">${inline(item)}</li>`).join('')}</ol>`);
+          continue;
+        }
+        const paragraph = [line.trim()];
+        i += 1;
+        while (i < lines.length && lines[i].trim() && !/^(#{1,3})\s+/.test(lines[i]) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+\.\s+/.test(lines[i]) && !/^>\s+/.test(lines[i]) && !/^```/.test(lines[i].trim()) && !/^---+$/.test(lines[i].trim())) {
+          paragraph.push(lines[i].trim());
+          i += 1;
+        }
+        html.push(`<p style="margin:0 0 16px 0;">${inline(paragraph.join(' '))}</p>`);
+      }
+      return html.join('') || '<p style="margin:0;"></p>';
+    }
+
+    function showPreview({subject, preheader, body, header, footer}) {
+      const headerPreview = String(header || '').trim()
+        ? `<tr><td style="padding:0 0 18px 0;border-bottom:1px solid #e2e8f0;font-size:14px;line-height:1.55;color:#475569;">${renderMarkdownLite(header)}</td></tr><tr><td style="height:24px;line-height:24px;font-size:0;">&nbsp;</td></tr>`
+        : '';
+      const content = `
+        <div style="margin:0 auto;padding:32px 20px;background:#f5f7fb;color:#0f172a;font-family:Arial,sans-serif;">
+          <div style="width:680px;max-width:680px;margin:0 auto;">
+            <p style="margin:0 0 10px 0;font-size:13px;color:#64748b;">Subject: ${escapeHtml(subject || '')}</p>
+            <p style="margin:0 0 18px 0;font-size:12px;color:#94a3b8;">${escapeHtml(preheader || '')}</p>
+            <header style="background:#0f172a;border-radius:10px 10px 0 0;padding:28px 34px;text-align:left;">
+              <div style="font-size:30px;font-weight:800;line-height:1;color:#ffffff;letter-spacing:0;">Pabulib</div>
+              <div style="margin-top:9px;font-size:13px;line-height:1.4;color:#c7d2fe;font-weight:700;">Participatory budgeting library</div>
+            </header>
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-top:0;border-radius:0 0 10px 10px;padding:34px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
+                ${headerPreview}
+                <tr><td style="font-size:16px;line-height:1.72;color:#0f172a;"><p style="margin:0 0 16px 0;">Hi ${escapeHtml({{ preview_name|tojson }})},</p>${renderMarkdownLite(body)}</td></tr>
+              </table>
+            </div>
+            <footer style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin:18px 0 0 0;padding:22px 24px;text-align:center;font-size:12px;line-height:1.55;color:#64748b;">
+              ${renderMarkdownLite(footer)}
+              <p style="margin:10px 0 0 0;"><a href="#" style="color:#4338ca;">Unsubscribe</a></p>
+            </footer>
+          </div>
+        </div>`;
+      frame.innerHTML = content;
+      modal.classList.remove('hidden');
+    }
+
+    close.addEventListener('click', () => modal.classList.add('hidden'));
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) modal.classList.add('hidden');
+    });
+
+    window.pbShowMailPreview = showPreview;
+    window.pbRenderMarkdownLite = renderMarkdownLite;
+  });
+</script>
+
+{% if active_tab == 'subscribers' %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-subscriber-edit]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const row = button.closest('tr');
+        if (!row) return;
+        row.querySelectorAll('.subscriber-read').forEach((el) => el.classList.add('hidden'));
+        row.querySelectorAll('.subscriber-edit').forEach((el) => el.classList.remove('hidden'));
+      });
+    });
+    document.querySelectorAll('[data-subscriber-cancel]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const row = button.closest('tr');
+        if (!row) return;
+        row.querySelectorAll('.subscriber-edit').forEach((el) => el.classList.add('hidden'));
+        row.querySelectorAll('.subscriber-read').forEach((el) => el.classList.remove('hidden'));
+      });
+    });
+  });
+</script>
+{% endif %}
+
+{% if active_tab == 'templates' %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-template-preview]').forEach((button) => {
+      button.addEventListener('click', () => {
+        if (!window.pbShowMailPreview) return;
+        const key = button.getAttribute('data-template-preview');
+        const subjectInput = document.getElementById(`${key}_subject`);
+        const bodyInput = document.getElementById(`${key}_body`);
+        const headerInput = document.getElementById('header_body');
+        const footerInput = document.getElementById('footer_body');
+        const header = key === 'header' ? (bodyInput ? bodyInput.value : '') : (headerInput ? headerInput.value : '');
+        const footer = key === 'footer' ? (bodyInput ? bodyInput.value : '') : (footerInput ? footerInput.value : '');
+        let body = bodyInput ? bodyInput.value : '';
+        if (key === 'header') body = 'This is how the shared header appears above each email body.';
+        if (key === 'footer') body = 'This is a sample email body. The shared footer appears below it.';
+        window.pbShowMailPreview({
+          subject: subjectInput ? subjectInput.value : 'Pabulib newsletter',
+          preheader: key === 'confirm' ? 'Confirm your signup' : 'Pabulib newsletter preview',
+          body,
+          header,
+          footer
+        });
+      });
+    });
+  });
+</script>
+{% endif %}
+
+{% if active_tab == 'compose' %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const recipientBoxes = Array.from(document.querySelectorAll('.newsletter-recipient'));
+    const recipientCount = document.getElementById('newsletterRecipientCount');
+    const selectAll = document.getElementById('newsletterRecipientSelectAll');
+    const updateRecipientCount = () => {
+      const checked = recipientBoxes.filter((box) => box.checked).length;
+      if (recipientCount) recipientCount.textContent = String(checked);
+      if (selectAll) {
+        selectAll.checked = checked === recipientBoxes.length;
+        selectAll.indeterminate = checked > 0 && checked < recipientBoxes.length;
+      }
+    };
+    recipientBoxes.forEach((box) => box.addEventListener('change', updateRecipientCount));
+    if (selectAll) {
+      selectAll.addEventListener('change', () => {
+        recipientBoxes.forEach((box) => { box.checked = selectAll.checked; });
+        updateRecipientCount();
+      });
+    }
+    updateRecipientCount();
+
+    const subject = document.getElementById('subject');
+    const preheader = document.getElementById('preheader');
+    const body = document.getElementById('body_markdown');
+    const previewBtn = document.getElementById('previewMailBtn');
+    if (!subject || !preheader || !body || !previewBtn || !window.pbShowMailPreview) return;
+    previewBtn.addEventListener('click', () => {
+      window.pbShowMailPreview({
+        subject: subject.value || 'Pabulib newsletter',
+        preheader: preheader.value || '',
+        body: body.value || '',
+        header: {{ templates['header'].body_markdown|tojson }},
+        footer: {{ templates['footer'].body_markdown|tojson }}
+      });
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}
