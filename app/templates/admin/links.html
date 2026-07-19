@@ -8,8 +8,22 @@
 <div class="max-w-7xl mx-auto px-4 py-6">
   <div class="flex items-center justify-between mb-4">
     <h1 class="text-3xl font-bold text-slate-800">Permanent Links</h1>
-    <span class="text-slate-500">{{ count }} total</span>
+    {% set shown = showing_count|default(count) %}
+    {% set limit = links_limit|default(200) %}
+    {% set all_visible = show_all_links|default(false) %}
+    <span class="text-slate-500">
+      {% if shown < count %}{{ shown }} of {{ count }} total{% else %}{{ count }} total{% endif %}
+    </span>
   </div>
+  {% if shown < count %}
+    <div class="mb-4">
+      <a href="{{ url_for('admin.admin_links', all=1) }}" class="text-sm px-3 py-2 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50">Show all {{ count }} links</a>
+    </div>
+  {% elif all_visible and count > limit %}
+    <div class="mb-4">
+      <a href="{{ url_for('admin.admin_links') }}" class="text-sm px-3 py-2 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50">Show latest {{ limit }}</a>
+    </div>
+  {% endif %}
 
   <div class="overflow-x-auto bg-white border border-slate-200 rounded-lg">
     <table class="min-w-full">

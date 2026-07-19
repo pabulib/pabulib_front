@@ -377,6 +377,14 @@ MAX_PB_FILE_SIZE = 10 * 1024 * 1024
 # Note: Frontend enforces a client-side batch size limit with a simple alert.
 
 
+def _admin_list_limit(env_name: str, default: int = 250, *, maximum: int = 1000) -> int:
+    try:
+        value = int(os.environ.get(env_name, str(default)))
+    except ValueError:
+        value = default
+    return max(50, min(value, maximum))
+
+
 @bp.before_request
 def _require_admin_login():
     # Allow login page and static files under this blueprint
@@ -481,14 +489,36 @@ def logout():
 
 @bp.route("/admin")
 def admin_dashboard():
-    # Fetch all active/current files and show their recorded filesystem mtime
+    # Fetch only columns rendered by the dashboard. Loading full PBFile rows pulls
+    # large text fields for every current file and makes /admin noticeably slower.
+    show_all = request.args.get("all") in {"1", "true", "True"}
+    dashboard_limit = _admin_list_limit("ADMIN_DASHBOARD_LIMIT")
+
     with get_session() as s:
-        rows: List[PBFile] = (
-            s.query(PBFile)
+        base_query = s.query(PBFile).filter(PBFile.is_current == True)  # noqa: E712
+        total_count = base_query.count()
+
+        query = (
+            s.query(
+                PBFile.id,
+                PBFile.file_name,
+                PBFile.path,
+                PBFile.country,
+                PBFile.unit,
+                PBFile.instance,
+                PBFile.subunit,
+                PBFile.year,
+                PBFile.file_mtime,
+                PBFile.ingested_at,
+                PBFile.webpage_name,
+                PBFile.vote_type,
+            )
             .filter(PBFile.is_current == True)  # noqa: E712
-            .order_by(PBFile.file_mtime.desc(), PBFile.file_name.asc())
-            .all()
+            .order_by(PBFile.file_mtime.desc())
         )
+        if not show_all:
+            query = query.limit(dashboard_limit)
+        rows = query.all()
 
         # Convert to plain dicts so templates don't rely on active DB session
         files: List[Dict[str, Any]] = [
@@ -519,7 +549,10 @@ def admin_dashboard():
     return render_template(
         "admin/admin_dashboard.html",
         files=files,
-        count=len(files),
+        count=total_count,
+        showing_count=len(files),
+        dashboard_limit=dashboard_limit,
+        show_all_files=show_all,
         message=msg,
         success=success,
     )
@@ -822,14 +855,29 @@ def _serialize_checker_file_row(
     }
 
 
-def _current_checker_files() -> List[Dict[str, Any]]:
+def _current_checker_files(*, limit: Optional[int] = None) -> List[Dict[str, Any]]:
     with get_session() as s:
-        rows: List[PBFile] = (
-            s.query(PBFile)
+        query = (
+            s.query(
+                PBFile.id,
+                PBFile.file_name,
+                PBFile.path,
+                PBFile.country,
+                PBFile.unit,
+                PBFile.instance,
+                PBFile.subunit,
+                PBFile.year,
+                PBFile.file_mtime,
+                PBFile.ingested_at,
+                PBFile.webpage_name,
+                PBFile.vote_type,
+            )
             .filter(PBFile.is_current == True)  # noqa: E712
             .order_by(PBFile.file_name.asc())
-            .all()
         )
+        if limit is not None:
+            query = query.limit(limit)
+        rows = query.all()
         ids = [row.id for row in rows]
         comments_map: Dict[int, List[str]] = {}
         if ids:
@@ -931,7 +979,16 @@ def _validate_current_file_record(s, row: PBFile, *, force: bool = False) -> Dic
 
 @bp.get("/admin/checker")
 def admin_checker():
-    files = _current_checker_files()
+    show_all = request.args.get("all") in {"1", "true", "True"}
+    checker_limit = _admin_list_limit("ADMIN_CHECKER_LIMIT")
+    with get_session() as s:
+        total_count = (
+            s.query(func.count(PBFile.id))
+            .filter(PBFile.is_current == True)  # noqa: E712
+            .scalar()
+            or 0
+        )
+    files = _current_checker_files(limit=None if show_all else checker_limit)
     checker_version = None
     try:
         checker_version = get_checker_version()
@@ -941,7 +998,10 @@ def admin_checker():
     return render_template(
         "admin/checker.html",
         files=files,
-        count=len(files),
+        count=total_count,
+        showing_count=len(files),
+        checker_limit=checker_limit,
+        show_all_files=show_all,
         checker_version=checker_version,
         summary=_checker_summary(files),
     )
@@ -1101,28 +1161,36 @@ def admin_checker_validate_progress(token: str):
 @bp.get("/admin/links")
 def admin_links():
     """List all permanent download links (snapshots) with minimal useful info."""
+    show_all = request.args.get("all") in {"1", "true", "True"}
+    links_limit = _admin_list_limit("ADMIN_LINKS_LIMIT", default=200, maximum=1000)
     with get_session() as s:
+        total_count = s.query(func.count(DownloadSnapshot.snapshot_id)).scalar() or 0
         rows = (
             s.query(
                 DownloadSnapshot.snapshot_id,
                 DownloadSnapshot.download_name,
                 DownloadSnapshot.created_at,
                 DownloadSnapshot.is_active,
-                func.count(DownloadSnapshotFile.id).label("file_count"),
-            )
-            .outerjoin(
-                DownloadSnapshotFile,
-                DownloadSnapshotFile.snapshot_id == DownloadSnapshot.snapshot_id,
-            )
-            .group_by(
-                DownloadSnapshot.snapshot_id,
-                DownloadSnapshot.download_name,
-                DownloadSnapshot.created_at,
-                DownloadSnapshot.is_active,
             )
             .order_by(DownloadSnapshot.created_at.desc())
-            .all()
         )
+        if not show_all:
+            rows = rows.limit(links_limit)
+        rows = rows.all()
+
+        snapshot_ids = [r[0] for r in rows]
+        file_counts: Dict[str, int] = {}
+        if snapshot_ids:
+            count_rows = (
+                s.query(
+                    DownloadSnapshotFile.snapshot_id,
+                    func.count(DownloadSnapshotFile.id),
+                )
+                .filter(DownloadSnapshotFile.snapshot_id.in_(snapshot_ids))
+                .group_by(DownloadSnapshotFile.snapshot_id)
+                .all()
+            )
+            file_counts = {str(snapshot_id): int(count or 0) for snapshot_id, count in count_rows}
 
     links = [
         {
@@ -1130,7 +1198,7 @@ def admin_links():
             "download_name": r[1],
             "created_at": r[2],
             "is_active": bool(r[3]),
-            "file_count": int(r[4] or 0),
+            "file_count": file_counts.get(str(r[0]), 0),
         }
         for r in rows
     ]
@@ -1138,7 +1206,10 @@ def admin_links():
     return render_template(
         "admin/links.html",
         links=links,
-        count=len(links),
+        count=total_count,
+        showing_count=len(links),
+        links_limit=links_limit,
+        show_all_links=show_all,
     )
 
 
@@ -1549,14 +1620,34 @@ def admin_newsletter_subscriber_delete(subscriber_id: int):
 
 @bp.route("/admin/deleted")
 def admin_deleted():
-    # Fetch all deleted/archived files (is_current = False)
+    show_all = request.args.get("all") in {"1", "true", "True"}
+    deleted_limit = _admin_list_limit("ADMIN_DELETED_LIMIT")
+
     with get_session() as s:
-        rows: List[PBFile] = (
-            s.query(PBFile)
+        base_query = s.query(PBFile.id).filter(PBFile.is_current == False)  # noqa: E712
+        total_count = base_query.count()
+        query = (
+            s.query(
+                PBFile.file_name,
+                PBFile.path,
+                PBFile.country,
+                PBFile.unit,
+                PBFile.instance,
+                PBFile.subunit,
+                PBFile.year,
+                PBFile.file_mtime,
+                PBFile.ingested_at,
+                PBFile.webpage_name,
+                PBFile.vote_type,
+                PBFile.supersedes_id,
+                PBFile.id,
+            )
             .filter(PBFile.is_current == False)  # noqa: E712
-            .order_by(PBFile.ingested_at.desc(), PBFile.file_name.asc())
-            .all()
+            .order_by(PBFile.ingested_at.desc())
         )
+        if not show_all:
+            query = query.limit(deleted_limit)
+        rows = query.all()
 
         # Convert to plain dicts so templates don't rely on active DB session
         files: List[Dict[str, Any]] = [
@@ -1590,7 +1681,10 @@ def admin_deleted():
     return render_template(
         "admin/admin_deleted.html",
         files=files,
-        count=len(files),
+        count=total_count,
+        showing_count=len(files),
+        deleted_limit=deleted_limit,
+        show_all_files=show_all,
         message=msg,
         success=success,
     )
@@ -2025,20 +2119,28 @@ def upload_tiles():
     # Precompute existence/conflict flags for each tile to adjust UI
     try:
         with get_session() as s:
-            for t in tiles:
-                name = (t.get("file_name") or "").strip()
-                webpage_name = (t.get("webpage_name") or "").strip()
-                webpage_conflict = False
-                if webpage_name:
-                    webpage_conflict = (
-                        s.query(PBFile.id)
+            webpage_names = [
+                (t.get("webpage_name") or "").strip()
+                for t in tiles
+                if (t.get("webpage_name") or "").strip()
+            ]
+            existing_webpage_names = set()
+            if webpage_names:
+                existing_webpage_names = {
+                    str(name)
+                    for (name,) in (
+                        s.query(PBFile.webpage_name)
                         .filter(
-                            PBFile.webpage_name == webpage_name,
+                            PBFile.webpage_name.in_(webpage_names),
                             PBFile.is_current == True,  # noqa: E712
                         )
-                        .first()
-                        is not None
+                        .all()
                     )
+                    if name
+                }
+            for t in tiles:
+                webpage_name = (t.get("webpage_name") or "").strip()
+                webpage_conflict = webpage_name in existing_webpage_names
                 # Overwrite determination is based only on webpage_name
                 t["exists_conflict"] = bool(webpage_conflict)
                 t["name_conflict"] = False
@@ -4599,16 +4701,21 @@ def admin_export_index():
     """Render the export page with a form to generate a ZIP of all pb_files."""
     # Provide a suggested default name
     default_name = "all_pb_files.zip"
+    show_all = request.args.get("all") in {"1", "true", "True"}
+    export_limit = _admin_list_limit("ADMIN_EXPORT_LIMIT", default=100, maximum=1000)
     cache = _cache_dir()
     # Find all zips under cache/ (search recursively) and compute metadata
     latest_path: Optional[Path] = None
     zips: list[dict] = []
+    total_zips = 0
     for p in cache.rglob("*.zip"):
         try:
             if not p.is_file():
                 continue
+            total_zips += 1
+            stat = p.stat()
             # Track latest by mtime
-            if latest_path is None or p.stat().st_mtime > latest_path.stat().st_mtime:
+            if latest_path is None or stat.st_mtime > latest_path.stat().st_mtime:
                 latest_path = p
 
             # relpath within cache
@@ -4636,25 +4743,17 @@ def admin_export_index():
             # fallback to file mtime
             if zipped_at is None:
                 try:
-                    zipped_at = datetime.utcfromtimestamp(p.stat().st_mtime)
+                    zipped_at = datetime.utcfromtimestamp(stat.st_mtime)
                 except Exception:
                     zipped_at = None
-
-            # Count files inside the zip (non-directories)
-            file_count = None
-            try:
-                with zipfile.ZipFile(p, mode="r") as zf:
-                    file_count = sum(1 for info in zf.infolist() if not info.is_dir())
-            except Exception:
-                file_count = None
 
             zips.append(
                 {
                     "name": p.name,
                     "relpath": str(rel).replace("\\", "/"),
                     "zipped_at": zipped_at,  # datetime | None
-                    "file_count": file_count,  # int | None
-                    "size_bytes": p.stat().st_size if p.exists() else None,
+                    "file_count": None,  # kept for template compatibility; avoids opening every ZIP
+                    "size_bytes": stat.st_size,
                 }
             )
         except Exception:
@@ -4666,6 +4765,8 @@ def admin_export_index():
         return dt or datetime.min
 
     zips.sort(key=_zip_sort_key, reverse=True)
+    if not show_all:
+        zips = zips[:export_limit]
 
     latest_rel = None
     latest_name = None
@@ -4683,6 +4784,10 @@ def admin_export_index():
         latest_rel=latest_rel,
         latest_name=latest_name,
         export_zips=zips,
+        export_count=total_zips,
+        showing_count=len(zips),
+        export_limit=export_limit,
+        show_all_exports=show_all,
     )
 
 

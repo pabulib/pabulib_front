@@ -52,7 +52,16 @@
   <div class="w-full md:max-w-4xl bg-white rounded-lg shadow-lg p-8 mt-8">
       <div class="flex items-baseline justify-between mb-6">
         <h1 class="text-3xl font-bold text-slate-800">Admin – Deleted Files</h1>
-        <span class="text-sm text-slate-500">{{ count }} deleted files</span>
+        {% set shown = showing_count|default(count) %}
+        {% set limit = deleted_limit|default(250) %}
+        {% set all_visible = show_all_files|default(false) %}
+        <span class="text-sm text-slate-500">
+          {% if shown < count %}
+            {{ shown }} of {{ count }} deleted files
+          {% else %}
+            {{ count }} deleted files
+          {% endif %}
+        </span>
       </div>
       
       {% if message %}
@@ -61,7 +70,14 @@
       </div>
       {% endif %}
 
-      <p class="text-gray-600 mb-6">These are files that have been deleted or replaced. They are archived on disk but marked as not current in the database.</p>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <p class="text-gray-600">These are files that have been deleted or replaced. They are archived on disk but marked as not current in the database.</p>
+        {% if shown < count %}
+          <a href="{{ url_for('admin.admin_deleted', all=1) }}" class="text-sm px-3 py-2 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50">Show all {{ count }} files</a>
+        {% elif all_visible and count > limit %}
+          <a href="{{ url_for('admin.admin_deleted') }}" class="text-sm px-3 py-2 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50">Show latest {{ limit }}</a>
+        {% endif %}
+      </div>
 
       <!-- Toolbar: search -->
       <div class="mb-4 flex items-center gap-3">

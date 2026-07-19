@@ -41,7 +41,23 @@
   <div class="w-full bg-white rounded-lg shadow-lg p-8 mt-8">
     <div class="flex items-baseline justify-between mb-4">
       <h2 class="text-xl font-semibold text-slate-800">Existing Exports</h2>
+      {% set shown = showing_count|default(export_zips|length) %}
+      {% set total = export_count|default(export_zips|length) %}
+      {% set limit = export_limit|default(100) %}
+      {% set all_visible = show_all_exports|default(false) %}
+      <span class="text-sm text-slate-500">
+        {% if shown < total %}{{ shown }} of {{ total }} exports{% else %}{{ total }} exports{% endif %}
+      </span>
     </div>
+    {% if shown < total %}
+      <div class="mb-4">
+        <a href="{{ url_for('admin.admin_export_index', all=1) }}" class="text-sm px-3 py-2 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50">Show all {{ total }} exports</a>
+      </div>
+    {% elif all_visible and total > limit %}
+      <div class="mb-4">
+        <a href="{{ url_for('admin.admin_export_index') }}" class="text-sm px-3 py-2 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50">Show latest {{ limit }}</a>
+      </div>
+    {% endif %}
 
     {% if export_zips and export_zips|length > 0 %}
       <div class="overflow-x-auto">

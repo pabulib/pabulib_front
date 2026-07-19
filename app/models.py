@@ -219,6 +219,9 @@ class PBFile(Base):
             "is_current",
             mysql_length={"group_key": 191},
         ),
+        Index("ix_pb_files_current_mtime_name", "is_current", "file_mtime", "file_name"),
+        Index("ix_pb_files_current_ingested", "is_current", "ingested_at"),
+        Index("ix_pb_files_webpage_current", "webpage_name", "is_current"),
     )
 
 

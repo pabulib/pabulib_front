@@ -127,6 +127,18 @@ def get_runtime_schema_statements() -> list[str]:
         statements.append(
             "CREATE INDEX ix_pb_files_first_ingested_at ON pb_files (first_ingested_at)"
         )
+    if "ix_pb_files_current_mtime_name" not in indexes:
+        statements.append(
+            "CREATE INDEX ix_pb_files_current_mtime_name ON pb_files (is_current, file_mtime, file_name)"
+        )
+    if "ix_pb_files_current_ingested" not in indexes:
+        statements.append(
+            "CREATE INDEX ix_pb_files_current_ingested ON pb_files (is_current, ingested_at)"
+        )
+    if "ix_pb_files_webpage_current" not in indexes:
+        statements.append(
+            "CREATE INDEX ix_pb_files_webpage_current ON pb_files (webpage_name, is_current)"
+        )
 
     return statements
 
