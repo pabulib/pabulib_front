@@ -10,7 +10,7 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from typing import Optional
 
-from flask import url_for
+from flask import request, url_for
 
 
 @dataclass(frozen=True)
@@ -94,8 +94,37 @@ def _base_message(*, subject: str, recipient_email: str) -> EmailMessage:
     return msg
 
 
+def _public_base_url() -> str:
+    configured = (os.environ.get("PUBLIC_BASE_URL") or "").strip().rstrip("/")
+    if configured:
+        return configured
+    try:
+        if request:
+            return request.url_root.rstrip("/")
+    except RuntimeError:
+        pass
+    return "https://pabulib.org"
+
+
+def _absolutize_relative_urls(html_text: str, base_url: str) -> str:
+    if not html_text or not base_url:
+        return html_text
+
+    def _replace(match: re.Match) -> str:
+        attr, quote, path = match.group(1), match.group(2), match.group(3)
+        return f"{attr}={quote}{base_url}{path}{quote}"
+
+    # Only rewrite root-relative paths (starting with a single "/"), since
+    # email clients have no base URL to resolve them against.
+    return re.sub(
+        r'(src|href)=(["\'])(/(?!/)[^"\']*)\2',
+        _replace,
+        html_text,
+    )
+
+
 def _style_email_markdown_html(html_text: str) -> str:
-    styled = html_text or ""
+    styled = _absolutize_relative_urls(html_text or "", _public_base_url())
     replacements = [
         (r"<h1>", '<h1 style="margin:0 0 18px 0;font-size:30px;line-height:1.18;color:#0f172a;font-weight:800;">'),
         (r"<h2>", '<h2 style="margin:30px 0 12px 0;font-size:23px;line-height:1.25;color:#0f172a;font-weight:800;">'),
