@@ -1,0 +1,10 @@
+[Unit]
+Description=Pabulib Health Watchdog (self-healing check)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/pabulib/pabulib_front/deployment/health_watchdog.sh
+
+# Runs as root: needs systemctl start/enable apache2 and write access to
+# /etc/systemd/system to fix unit-file drift.

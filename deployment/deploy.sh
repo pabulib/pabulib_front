@@ -193,10 +193,22 @@ update_images() {
     cd "$PROJECT_DIR"
     
     # Pull latest base images
-    dc pull 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log"
+    # NOTE: `|| true` + PIPESTATUS keeps a log-write permission issue from
+    # masking (or aborting on, via set -e) the real exit code of `dc pull`.
+    dc pull 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log" || true
+    pull_rc=${PIPESTATUS[0]}
+    if [ "$pull_rc" -ne 0 ]; then
+        error "docker compose pull failed (exit $pull_rc)"
+        exit 1
+    fi
     
     # Build application image
-    dc build --no-cache web 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log"
+    dc build --no-cache web 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log" || true
+    build_rc=${PIPESTATUS[0]}
+    if [ "$build_rc" -ne 0 ]; then
+        error "docker compose build failed (exit $build_rc)"
+        exit 1
+    fi
     
     success "Images updated successfully"
 }
@@ -208,7 +220,12 @@ start_services() {
     cd "$PROJECT_DIR"
     
     # Start services in production mode
-    dc up -d 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log"
+    dc up -d 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log" || true
+    up_rc=${PIPESTATUS[0]}
+    if [ "$up_rc" -ne 0 ]; then
+        error "docker compose up failed (exit $up_rc)"
+        exit 1
+    fi
     
     # Wait for services to be ready
     log "Waiting for services to be ready..."
@@ -305,10 +322,15 @@ deploy() {
     # Pull latest code from git
     log "Pulling latest code from git..."
     cd "$PROJECT_DIR"
-    if git pull 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log"; then
+    # NOTE: `|| true` + PIPESTATUS keeps a log-write permission issue (e.g. a
+    # deploy log dir not writable by this user) from masquerading as a git
+    # pull failure - see 2026-07-19 outage postmortem.
+    git pull 2>&1 | tee -a "$LOG_DIR/deploy_$(date +'%Y%m%d').log" || true
+    git_pull_rc=${PIPESTATUS[0]}
+    if [ "$git_pull_rc" -eq 0 ]; then
         success "Git pull completed successfully"
     else
-        error "Git pull failed. Check if there are local changes or conflicts."
+        error "Git pull failed (exit $git_pull_rc). Check if there are local changes or conflicts."
         exit 1
     fi
     

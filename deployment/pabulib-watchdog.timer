@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Pabulib Health Watchdog every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+Unit=pabulib-watchdog.service
+
+[Install]
+WantedBy=timers.target

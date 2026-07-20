@@ -306,6 +306,12 @@ from .utils.upload_security import (
     inspect_uploaded_file,
     is_safe_regular_file,
 )
+from .utils.webpage_name_batch import (
+    BatchFileWebpageInfo,
+    collisions_to_payload as _collisions_to_payload,
+    find_webpage_name_collisions as _find_webpage_name_collisions,
+    format_webpage_name_collision_message as _format_webpage_name_collision_message,
+)
 from .utils.validation import (
     count_issues,
     format_validation_summary,
@@ -2231,12 +2237,12 @@ def upload_tiles_post():
             # Skip files that can't be parsed
             pass
 
-    # Track webpage_names in current upload batch to detect intra-batch duplicates
-    current_batch_webpage_names = {}  # webpage_name -> filename
-    current_batch_filenames = (
-        set()
-    )  # Track filenames to prevent overwriting within batch
-
+    # --- Pass 1: save each upload to a private scratch path, run security checks,
+    # and parse its META so we know the webpage_name it would resolve to. Nothing
+    # is written under its final/canonical name yet, so an intra-batch collision
+    # (detected in pass 2) can be rejected atomically before any waiting-room
+    # file is created or treated as a new dataset version.
+    pending: List[Dict[str, Any]] = []
     for f in files:
         fname = normalize_storage_filename(f.filename or "").strip()
         if not fname:
@@ -2329,9 +2335,6 @@ def upload_tiles_post():
             # Parse the uploaded file to get its webpage_name
             try:
                 uploaded_tile = _parse_pb_to_tile(temp_save_path)
-                uploaded_webpage_name = (
-                    uploaded_tile.get("webpage_name") or ""
-                ).strip()
             except Exception as parse_err:
                 # If parsing fails, we can't check webpage_name, so reject the file
                 temp_save_path.unlink(missing_ok=True)
@@ -2360,13 +2363,106 @@ def upload_tiles_post():
                 )
                 continue
 
+            info = BatchFileWebpageInfo.from_tile(fname, uploaded_tile)
+            pending.append(
+                {
+                    "fname": fname,
+                    "temp_save_path": temp_save_path,
+                    "target_fname": target_fname,
+                    "target": target,
+                    "info": info,
+                }
+            )
+        except Exception as e:
+            # Clean up temp file if it still exists
+            if temp_save_path is not None:
+                try:
+                    temp_save_path.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            results.append(
+                {
+                    "ok": False,
+                    "name": fname,
+                    "msg": f"Failed to save: {e.__class__.__name__}: {e}",
+                    "validation": None,
+                }
+            )
+
+    # --- Pass 2: reject the WHOLE batch atomically if any two files in it would
+    # resolve to the same webpage_name (comparing stripped + casefolded values).
+    # No file from this batch is saved to the waiting room in that case, and none
+    # of them is treated as a new/overwriting version of an existing dataset.
+    collisions = _find_webpage_name_collisions(item["info"] for item in pending)
+    if collisions:
+        for item in pending:
+            try:
+                item["temp_save_path"].unlink(missing_ok=True)
+            except Exception:
+                pass
+            results.append(
+                {
+                    "ok": False,
+                    "name": item["fname"],
+                    "webpage_name": item["info"].webpage_name,
+                    "msg": "Upload rejected: this file's webpage_name collides with "
+                    "another file in the same batch. No files from this batch were saved.",
+                    "validation": None,
+                }
+            )
+        log_security_event(
+            current_app.logger,
+            "admin_upload_batch_rejected",
+            reason="webpage_name_collision",
+            collisions=_collisions_to_payload(collisions),
+            admin_user_id=session.get("admin_user_id"),
+            remote_addr=get_remote_address(),
+        )
+        tiles = _list_tmp_tiles()
+        error_message = _format_webpage_name_collision_message(collisions)
+        if request.headers.get("X-Requested-With") == "fetch" or request.is_json:
+            return jsonify(
+                {
+                    "ok": False,
+                    "batch_rejected": True,
+                    "message": error_message,
+                    "error": error_message,
+                    "collisions": _collisions_to_payload(collisions),
+                    "results": results,
+                    "processed": len(files),
+                    "saved": 0,
+                    "overwrites_rejected": [],
+                    "overwrites_replaced": [],
+                    "tiles_count": len(tiles),
+                }
+            )
+        return render_template(
+            "admin/upload_tiles.html",
+            message=error_message,
+            success=False,
+            results=results,
+            tiles=tiles,
+            count=len(tiles),
+            checker_version=get_checker_version(),
+        )
+
+    # --- Pass 3: no intra-batch collision; proceed with the existing single-file
+    # de-duplication against files already present in the waiting room (unrelated
+    # to this batch), moving each scratch file to its final canonical name.
+    for item in pending:
+        fname = item["fname"]
+        temp_save_path = item["temp_save_path"]
+        target_fname = item["target_fname"]
+        target = item["target"]
+        uploaded_webpage_name = item["info"].webpage_name
+        try:
             # Check if a file with the same webpage_name already exists in temp
             existing_filename = None
             if uploaded_webpage_name and uploaded_webpage_name in existing_temp_files:
                 existing_filename = existing_temp_files[uploaded_webpage_name]
 
                 if not force_replace:
-                    # Reject - ask user for confirmation to replace
+                    # Reject - ask user for confirmation to replace (single file only)
                     temp_save_path.unlink(missing_ok=True)
                     overwrites_rejected.append(uploaded_webpage_name)
                     results.append(
@@ -2384,37 +2480,10 @@ def upload_tiles_post():
                     old_file_path.unlink(missing_ok=True)
                     _tmp_validation_cache_path(existing_filename).unlink(missing_ok=True)
                     _tmp_public_marker_path(existing_filename).unlink(missing_ok=True)
-                    current_batch_filenames.discard(existing_filename)
                     overwrites_replaced.append(uploaded_webpage_name)
-
-            # Also check for duplicates within the current upload batch
-            if (
-                uploaded_webpage_name
-                and uploaded_webpage_name in current_batch_webpage_names
-            ):
-                batch_duplicate_filename = current_batch_webpage_names[
-                    uploaded_webpage_name
-                ]
-                temp_save_path.unlink(missing_ok=True)
-                results.append(
-                    {
-                        "ok": False,
-                        "name": fname,
-                        "msg": f"⚠ Duplicate in upload batch: This file has the same webpage_name '{uploaded_webpage_name}' as another file in this upload ({batch_duplicate_filename}). Only one file per webpage_name can be uploaded.",
-                        "validation": None,
-                    }
-                )
-                continue
 
             # Move temp file to final location
             temp_save_path.rename(target)
-
-            # Update tracking structures with the new file
-            # Note: Don't update existing_temp_files during batch - it represents pre-existing files
-            # Only update current_batch_webpage_names to track files in THIS batch
-            if uploaded_webpage_name:
-                current_batch_webpage_names[uploaded_webpage_name] = target_fname
-            current_batch_filenames.add(target_fname)
 
             # Don't validate inline - let the frontend trigger validation with progress
             saved += 1
@@ -2443,11 +2512,10 @@ def upload_tiles_post():
             )
         except Exception as e:
             # Clean up temp file if it still exists
-            if temp_save_path is not None:
-                try:
-                    temp_save_path.unlink(missing_ok=True)
-                except Exception:
-                    pass
+            try:
+                temp_save_path.unlink(missing_ok=True)
+            except Exception:
+                pass
             results.append(
                 {
                     "ok": False,

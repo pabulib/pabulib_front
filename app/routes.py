@@ -97,6 +97,12 @@ from .utils.pb_utils import pb_depreciated_folder as _pb_depreciated_folder
 from .utils.pb_utils import pb_folder as _pb_folder
 from .utils.pb_utils import parse_pb_to_tile as _parse_pb_to_tile
 from .utils.security import log_security_event as _log_security_event
+from .utils.webpage_name_batch import (
+    BatchFileWebpageInfo,
+    collisions_to_payload as _collisions_to_payload,
+    find_webpage_name_collisions as _find_webpage_name_collisions,
+    format_webpage_name_collision_message as _format_webpage_name_collision_message,
+)
 from .utils.upload_security import (
     cleanup_stale_subdirectories as _cleanup_stale_subdirs,
     detect_formula_injection_cells as _detect_formula_cells,
@@ -1628,90 +1634,169 @@ def upload_upload_batch():
 
     results = []
     saved = 0
-    # Open one DB session to check conflicts efficiently
-    with get_session() as s:
-        for f in files:
-            name = (f.filename or "").strip()
-            safe_name = normalize_storage_filename(name)
-            if not safe_name or not _is_allowed_ext(safe_name):
+
+    # --- Pass 1: save each upload to a private scratch path, run security checks,
+    # and parse its META so we know the webpage_name it would resolve to. Nothing
+    # is written under its final/canonical name yet, so a batch-wide collision
+    # (detected below) can still be rejected atomically before any waiting-room
+    # file is created or versioned.
+    pending: list[dict] = []
+    for f in files:
+        name = (f.filename or "").strip()
+        safe_name = normalize_storage_filename(name)
+        if not safe_name or not _is_allowed_ext(safe_name):
+            results.append(
+                {
+                    "ok": False,
+                    "name": name or "(unnamed)",
+                    "msg": "Only .pb files are allowed.",
+                }
+            )
+            continue
+
+        tmp_unique = tmp_dir / f"._incoming_{uuid.uuid4().hex}.pb"
+        try:
+            f.save(str(tmp_unique))
+            try:
+                if tmp_unique.stat().st_size > max_bytes:
+                    results.append(
+                        {
+                            "ok": False,
+                            "name": name,
+                            "msg": f"File too large (> {max_mb} MB)",
+                        }
+                    )
+                    tmp_unique.unlink(missing_ok=True)
+                    continue
+            except Exception:
+                pass
+            file_ok, file_error = _inspect_uploaded_file(tmp_unique)
+            if not file_ok:
                 results.append(
                     {
                         "ok": False,
-                        "name": name or "(unnamed)",
-                        "msg": "Only .pb files are allowed.",
+                        "name": name,
+                        "msg": file_error,
                     }
+                )
+                tmp_unique.unlink(missing_ok=True)
+                _log_security_event(
+                    current_app.logger,
+                    "public_upload_rejected",
+                    name=name,
+                    reason=file_error,
+                    remote_addr=request.remote_addr,
+                )
+                continue
+            formula_hits = _detect_formula_cells(tmp_unique)
+            if formula_hits:
+                results.append(
+                    {
+                        "ok": False,
+                        "name": name,
+                        "msg": "Potential spreadsheet formula content detected at " + ", ".join(formula_hits),
+                    }
+                )
+                tmp_unique.unlink(missing_ok=True)
+                _log_security_event(
+                    current_app.logger,
+                    "public_upload_rejected",
+                    name=name,
+                    reason="formula_injection",
+                    hits=formula_hits,
+                    remote_addr=request.remote_addr,
                 )
                 continue
 
-            # Save to a temporary unique path first
-            tmp_unique = tmp_dir / f"._incoming_{uuid.uuid4().hex}.pb"
             try:
-                f.save(str(tmp_unique))
-                # Post-save checks
-                try:
-                    if tmp_unique.stat().st_size > max_bytes:
-                        results.append(
-                            {
-                                "ok": False,
-                                "name": name,
-                                "msg": f"File too large (> {max_mb} MB)",
-                            }
-                        )
-                        tmp_unique.unlink(missing_ok=True)
-                        continue
-                except Exception:
-                    pass
-                file_ok, file_error = _inspect_uploaded_file(tmp_unique)
-                if not file_ok:
-                    results.append(
-                        {
-                            "ok": False,
-                            "name": name,
-                            "msg": file_error,
-                        }
-                    )
-                    tmp_unique.unlink(missing_ok=True)
-                    _log_security_event(
-                        current_app.logger,
-                        "public_upload_rejected",
-                        name=name,
-                        reason=file_error,
-                        remote_addr=request.remote_addr,
-                    )
-                    continue
-                formula_hits = _detect_formula_cells(tmp_unique)
-                if formula_hits:
-                    results.append(
-                        {
-                            "ok": False,
-                            "name": name,
-                            "msg": "Potential spreadsheet formula content detected at " + ", ".join(formula_hits),
-                        }
-                    )
-                    tmp_unique.unlink(missing_ok=True)
-                    _log_security_event(
-                        current_app.logger,
-                        "public_upload_rejected",
-                        name=name,
-                        reason="formula_injection",
-                        hits=formula_hits,
-                        remote_addr=request.remote_addr,
-                    )
-                    continue
+                tile = _parse_pb_to_tile(tmp_unique)
+            except Exception as e:
+                results.append(
+                    {
+                        "ok": False,
+                        "name": name,
+                        "msg": f"Failed to parse file: {e}",
+                    }
+                )
+                tmp_unique.unlink(missing_ok=True)
+                continue
 
-                # Determine webpage_name to standardize filename
-                try:
-                    t = _parse_pb_to_tile(tmp_unique)
-                    webpage_name = (t.get("webpage_name") or "").strip()
-                except Exception:
-                    webpage_name = ""
+            info = BatchFileWebpageInfo.from_tile(name or safe_name, tile)
+            pending.append(
+                {
+                    "name": name,
+                    "safe_name": safe_name,
+                    "tmp_unique": tmp_unique,
+                    "tile": tile,
+                    "info": info,
+                }
+            )
+        except Exception as e:
+            try:
+                tmp_unique.unlink(missing_ok=True)
+            except Exception:
+                pass
+            results.append(
+                {
+                    "ok": False,
+                    "name": name,
+                    "msg": f"Upload failed: {e.__class__.__name__}: {str(e)}",
+                }
+            )
 
+    # --- Pass 2: reject the WHOLE batch atomically if any two files in it would
+    # resolve to the same webpage_name (comparing stripped + casefolded values).
+    # No file from this batch is saved to the session waiting room in that case.
+    collisions = _find_webpage_name_collisions(item["info"] for item in pending)
+    if collisions:
+        for item in pending:
+            try:
+                item["tmp_unique"].unlink(missing_ok=True)
+            except Exception:
+                pass
+            results.append(
+                {
+                    "ok": False,
+                    "name": item["name"],
+                    "webpage_name": item["info"].webpage_name,
+                    "msg": "Upload rejected: this file's webpage_name collides with "
+                    "another file in the same batch. No files from this batch were saved.",
+                }
+            )
+        _log_security_event(
+            current_app.logger,
+            "public_upload_batch_rejected",
+            reason="webpage_name_collision",
+            collisions=_collisions_to_payload(collisions),
+            remote_addr=request.remote_addr,
+        )
+        return jsonify(
+            {
+                "ok": False,
+                "batch_rejected": True,
+                "error": _format_webpage_name_collision_message(collisions),
+                "collisions": _collisions_to_payload(collisions),
+                "results": results,
+            }
+        )
+
+    # --- Pass 3: no intra-batch collision; proceed with the existing single-file
+    # de-duplication against files already present in this session, and surface
+    # (informational only) whether each webpage_name matches a currently
+    # published dataset.
+    with get_session() as s:
+        for item in pending:
+            name = item["name"]
+            safe_name = item["safe_name"]
+            tmp_unique = item["tmp_unique"]
+            info = item["info"]
+            webpage_name = info.webpage_name
+            try:
                 target_name = (
                     normalize_storage_filename(f"{webpage_name}.pb")
                     if webpage_name
                     else safe_name
                 )
-                # Check if this webpage_name already exists in current library (for overwrite alert on client)
                 exists_conflict = False
                 if webpage_name:
                     try:

@@ -7,8 +7,13 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-User=pabulib
-Group=pabulib
+# Runs as root (default when User/Group are omitted) instead of granting the
+# unprivileged `pabulib` account root-equivalent docker-group/sudo access.
+# docker compose control is root-equivalent regardless of how it's reached
+# (a container can always bind-mount the host and escape), so this keeps
+# that privilege confined to this one non-interactive, narrowly-scoped unit
+# (ExecStart/Stop/Reload only) rather than the `pabulib` login/service
+# account itself. See 2026-07-19 outage postmortem.
 WorkingDirectory=/home/pabulib/pabulib_front
 
 # Environment

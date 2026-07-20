@@ -75,6 +75,18 @@ sudo cp /home/pabulib/pabulib_front/deployment/pabulib.service /etc/systemd/syst
 sudo systemctl daemon-reload
 sudo systemctl enable pabulib.service
 
+# Setup self-healing health watchdog (requires sudo)
+log "Setting up self-healing health watchdog..."
+chmod +x /home/pabulib/pabulib_front/deployment/health_watchdog.sh
+sudo cp /home/pabulib/pabulib_front/deployment/pabulib-watchdog.service /etc/systemd/system/
+sudo cp /home/pabulib/pabulib_front/deployment/pabulib-watchdog.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pabulib-watchdog.timer
+
+# Also make sure Apache (public reverse proxy) starts on boot - a disabled
+# apache2 unit with a healthy Docker backend is a silent outage.
+sudo systemctl enable apache2 2>/dev/null || true
+
 # Setup log rotation (requires sudo)
 log "Setting up log rotation..."
 sudo cp /home/pabulib/pabulib_front/deployment/pabulib.logrotate /etc/logrotate.d/pabulib

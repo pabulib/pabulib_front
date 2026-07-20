@@ -371,6 +371,7 @@ def parse_pb_to_tile(pb_path: Path) -> Dict[str, Any]:
         "unit": unit,
         "instance": instance,
         "subunit": subunit,
+        "district": str(meta.get("district", "")).strip(),
         "year_raw": year_int,
         "fully_funded": fully_funded,
         "experimental": experimental,
