@@ -66,8 +66,14 @@ NEWSLETTER_TEMPLATE_DEFAULTS = {
         "label": "Confirmation email",
         "subject": "Confirm your Pabulib newsletter signup",
         "body_markdown": (
-            "Please confirm that you want to receive occasional Pabulib newsletter updates.\n\n"
+            "Thanks for signing up! Please confirm your email address to start receiving Pabulib updates \u2014 it only takes one click.\n\n"
             "[Confirm newsletter signup]({{ confirm_url }})\n\n"
+            "---\n\n"
+            "### A quick snapshot of Pabulib right now\n\n"
+            "Pabulib just turned **{{ pabulib_age_years }}**. Since 2020, we have been collecting and cleaning real-world participatory budgeting election data so researchers, city officials, and civic-tech folks everywhere can use it for free.\n\n"
+            "| Files | Countries | Cities | Projects | Votes |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| **{{ stats_files }}** | **{{ stats_countries }}** | **{{ stats_cities }}** | **{{ stats_projects }}** | **{{ stats_votes }}** |\n\n"
             "_If it was not you, you can simply ignore this email. We will not add this address to the active newsletter list unless the link is confirmed._"
         ),
     },
@@ -76,14 +82,13 @@ NEWSLETTER_TEMPLATE_DEFAULTS = {
         "subject": "Welcome to the Pabulib newsletter",
         "body_markdown": (
             "We are glad you decided to join the Pabulib newsletter. We will keep the updates short and focused on things that are actually useful.\n\n"
-            "**A first Pabulib fact:** Pabulib started in 2020. In 2026, that makes it six years old already.\n\n"
             "In future emails, you can expect notes about:\n\n"
             "- new datasets,\n"
             "- changes on the website,\n"
             "- tools and data format updates,\n"
             "- blog posts and articles about participatory budgeting.\n\n"
             "Happy to have you onboard!\n\n"
-            "Cheers,\n"
+            "Cheers,\n\n"
             "Pabulib Team"
         ),
     },
@@ -133,6 +138,27 @@ def _get_newsletter_template(session, key: str) -> NewsletterTemplate:
         session.add(template)
         session.flush()
     return template
+
+
+_PABULIB_LAUNCH_YEAR = 2020
+
+
+def _newsletter_stats_placeholders() -> Dict[str, str]:
+    """Build {{ stats_* }} / {{ pabulib_age_years }} placeholders from live library stats."""
+    try:
+        totals, _series = _aggregate_statistics_cached()
+    except Exception:
+        totals = {}
+    age_years = max(datetime.utcnow().year - _PABULIB_LAUNCH_YEAR, 0)
+    return {
+        "pabulib_age_years": str(age_years),
+        "stats_files": _format_int(int(totals.get("total_files", 0) or 0)),
+        "stats_countries": _format_int(int(totals.get("total_countries", 0) or 0)),
+        "stats_cities": _format_int(int(totals.get("total_cities", 0) or 0)),
+        "stats_projects": _format_int(int(totals.get("total_projects", 0) or 0)),
+        "stats_votes": _format_int(int(totals.get("total_votes", 0) or 0)),
+        "stats_selected": _format_int(int(totals.get("total_selected_projects", 0) or 0)),
+    }
 
 
 def _render_upload_template_text(
@@ -277,6 +303,7 @@ from .services.newsletter_service import (
     send_newsletter_email as _send_newsletter_email,
     send_upload_notification_email as _send_upload_notification_email,
 )
+from .services.pb_service import aggregate_statistics_cached as _aggregate_statistics_cached
 from .services.pb_service import get_comment_usages as _get_comment_usages
 from .services.visualization_service import get_or_compute_visualization_data
 from .services.snapshot_service import (
@@ -1431,6 +1458,7 @@ def admin_newsletter():
         active_tab=active_tab,
         templates=templates,
         template_defaults=NEWSLETTER_TEMPLATE_DEFAULTS,
+        stats_preview=_newsletter_stats_placeholders(),
         message=message,
         success=success,
     )
@@ -1468,6 +1496,27 @@ def admin_newsletter_templates_update():
             tab="templates",
             message=f"Updated {updated} email template(s).",
             success=1 if updated else 0,
+        )
+    )
+
+
+@bp.post("/admin/newsletter/templates/<key>/reset")
+def admin_newsletter_templates_reset(key: str):
+    defaults = NEWSLETTER_TEMPLATE_DEFAULTS.get(key)
+    if defaults is None:
+        abort(404)
+
+    with get_session() as s:
+        template = _get_newsletter_template(s, key)
+        template.subject = defaults["subject"]
+        template.body_markdown = defaults["body_markdown"]
+
+    return redirect(
+        url_for(
+            "admin.admin_newsletter",
+            tab="templates",
+            message=f"{defaults['label']} reset to the default text.",
+            success=1,
         )
     )
 
@@ -1619,6 +1668,29 @@ def admin_newsletter_subscriber_delete(subscriber_id: int):
             "admin.admin_newsletter",
             tab="subscribers",
             message="Subscriber deleted." if deleted else "Subscriber not found.",
+            success=1 if deleted else 0,
+        )
+    )
+
+
+@bp.post("/admin/newsletter/sends/<int:issue_id>/delete")
+def admin_newsletter_issue_delete(issue_id: int):
+    deleted = False
+    with get_session() as s:
+        issue = (
+            s.query(NewsletterIssue)
+            .filter(NewsletterIssue.id == issue_id)
+            .one_or_none()
+        )
+        if issue is not None:
+            deleted = True
+            s.delete(issue)
+
+    return redirect(
+        url_for(
+            "admin.admin_newsletter",
+            tab="sends",
+            message="Send removed from history." if deleted else "Send not found.",
             success=1 if deleted else 0,
         )
     )

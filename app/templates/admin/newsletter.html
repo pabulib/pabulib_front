@@ -122,12 +122,20 @@
     <div class="space-y-3">
       {% for issue in issues %}
         <div class="border border-slate-200 rounded-md p-4">
-          <p class="text-sm font-semibold text-slate-800">{{ issue.subject }}</p>
-          <p class="text-xs text-slate-500 mt-1">{{ issue.created_at.strftime('%Y-%m-%d %H:%M') if issue.created_at else '' }} - {{ issue.status }}</p>
-          <p class="text-xs text-slate-600 mt-2">{{ issue.sent_count }}/{{ issue.recipient_count }} sent{% if issue.failed_count %}, {{ issue.failed_count }} failed{% endif %}</p>
-          {% if issue.last_error %}
-            <p class="text-xs text-red-700 mt-2 break-words">{{ issue.last_error }}</p>
-          {% endif %}
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-semibold text-slate-800">{{ issue.subject }}</p>
+              <p class="text-xs text-slate-500 mt-1">{{ issue.created_at.strftime('%Y-%m-%d %H:%M') if issue.created_at else '' }} - {{ issue.status }}</p>
+              <p class="text-xs text-slate-600 mt-2">{{ issue.sent_count }}/{{ issue.recipient_count }} sent{% if issue.failed_count %}, {{ issue.failed_count }} failed{% endif %}</p>
+              {% if issue.last_error %}
+                <p class="text-xs text-red-700 mt-2 break-words">{{ issue.last_error }}</p>
+              {% endif %}
+            </div>
+            <form method="post" action="{{ url_for('admin.admin_newsletter_issue_delete', issue_id=issue.id) }}" onsubmit="return confirm('Remove this send from history? This does not unsend the email.');">
+              <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+              <button type="submit" class="shrink-0 rounded-md border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50">Delete</button>
+            </form>
+          </div>
         </div>
       {% else %}
         <p class="text-sm text-slate-500">No newsletters yet.</p>
@@ -215,13 +223,26 @@
     <div class="mb-4">
       <h2 class="text-xl font-semibold text-slate-800">Email templates</h2>
       <p class="text-sm text-slate-500 mt-1">Use <code>{{ '{{ name }}' }}</code> for the subscriber name. The confirmation template must include <code>{{ '{{ confirm_url }}' }}</code>.</p>
+      <p class="text-sm text-slate-500 mt-1">
+        Live library stats are available too: <code>{{ '{{ pabulib_age_years }}' }}</code>, <code>{{ '{{ stats_files }}' }}</code>, <code>{{ '{{ stats_countries }}' }}</code>, <code>{{ '{{ stats_cities }}' }}</code>, <code>{{ '{{ stats_projects }}' }}</code>, <code>{{ '{{ stats_votes }}' }}</code> — currently
+        {{ stats_preview.pabulib_age_years }} years, {{ stats_preview.stats_files }} files, {{ stats_preview.stats_countries }} countries, {{ stats_preview.stats_cities }} cities, {{ stats_preview.stats_projects }} projects, {{ stats_preview.stats_votes }} votes.
+      </p>
     </div>
     <form method="post" action="{{ url_for('admin.admin_newsletter_templates_update') }}" class="space-y-6">
       <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
       {% for key, meta in template_defaults.items() %}
         {% set template = templates[key] %}
         <div class="rounded-lg border border-slate-200 p-4">
-          <h3 class="text-lg font-semibold text-slate-800 mb-3">{{ meta.label }}</h3>
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <h3 class="text-lg font-semibold text-slate-800">{{ meta.label }}</h3>
+            <button
+              type="submit"
+              formaction="{{ url_for('admin.admin_newsletter_templates_reset', key=key) }}"
+              formmethod="post"
+              class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              onclick="return confirm('Reset the {{ meta.label|lower }} to the default text? Unsaved changes above will be lost for this template.');"
+            >Reset to default</button>
+          </div>
           {% if key not in ['header', 'footer'] %}
           <label class="block text-sm font-medium text-slate-700 mb-1" for="{{ key }}_subject">Subject</label>
           <input id="{{ key }}_subject" name="{{ key }}_subject" value="{{ template.subject }}" maxlength="255" required class="mb-4 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
@@ -358,7 +379,7 @@
             items.push(lines[i].replace(/^\s*[-*]\s+/, ''));
             i += 1;
           }
-          html.push(`<ul style="margin:0 0 18px 0;padding:0 0 0 24px;">${items.map((item) => `<li style="margin:0 0 8px 0;padding-left:4px;">${inline(item)}</li>`).join('')}</ul>`);
+          html.push(`<ul style="list-style-type:disc;list-style-position:outside;margin:0 0 18px 0;padding:0 0 0 24px;">${items.map((item) => `<li style="display:list-item;margin:0 0 8px 0;padding-left:4px;">${inline(item)}</li>`).join('')}</ul>`);
           continue;
         }
         if (/^\s*\d+\.\s+/.test(line)) {
@@ -367,7 +388,7 @@
             items.push(lines[i].replace(/^\s*\d+\.\s+/, ''));
             i += 1;
           }
-          html.push(`<ol style="margin:0 0 18px 0;padding:0 0 0 24px;">${items.map((item) => `<li style="margin:0 0 8px 0;padding-left:4px;">${inline(item)}</li>`).join('')}</ol>`);
+          html.push(`<ol style="list-style-type:decimal;list-style-position:outside;margin:0 0 18px 0;padding:0 0 0 24px;">${items.map((item) => `<li style="display:list-item;margin:0 0 8px 0;padding-left:4px;">${inline(item)}</li>`).join('')}</ol>`);
           continue;
         }
         const paragraph = [line.trim()];
@@ -444,8 +465,25 @@
 {% endif %}
 
 {% if active_tab == 'templates' %}
+<script id="newsletter-stats-preview" type="application/json">{{ stats_preview | tojson }}</script>
+{% raw %}
 <script>
   document.addEventListener('DOMContentLoaded', () => {
+    const statsPreviewEl = document.getElementById('newsletter-stats-preview');
+    let statsPreview = {};
+    try { statsPreview = statsPreviewEl ? JSON.parse(statsPreviewEl.textContent) : {}; } catch (err) { statsPreview = {}; }
+
+    function applyPlaceholders(text) {
+      let result = String(text || '');
+      Object.keys(statsPreview).forEach((key) => {
+        const placeholder = '{' + '{ ' + key + ' }' + '}';
+        result = result.split(placeholder).join(statsPreview[key]);
+      });
+      const confirmPlaceholder = '{' + '{ confirm_url }' + '}';
+      result = result.split(confirmPlaceholder).join('#preview-confirm-link');
+      return result;
+    }
+
     document.querySelectorAll('[data-template-preview]').forEach((button) => {
       button.addEventListener('click', () => {
         if (!window.pbShowMailPreview) return;
@@ -460,16 +498,17 @@
         if (key === 'header') body = 'This is how the shared header appears above each email body.';
         if (key === 'footer') body = 'This is a sample email body. The shared footer appears below it.';
         window.pbShowMailPreview({
-          subject: subjectInput ? subjectInput.value : 'Pabulib newsletter',
+          subject: applyPlaceholders(subjectInput ? subjectInput.value : 'Pabulib newsletter'),
           preheader: key === 'confirm' ? 'Confirm your signup' : 'Pabulib newsletter preview',
-          body,
-          header,
-          footer
+          body: applyPlaceholders(body),
+          header: applyPlaceholders(header),
+          footer: applyPlaceholders(footer)
         });
       });
     });
   });
 </script>
+{% endraw %}
 {% endif %}
 
 {% if active_tab == 'compose' %}

@@ -144,8 +144,14 @@ NEWSLETTER_TEMPLATE_DEFAULTS = {
     "confirm": {
         "subject": "Confirm your Pabulib newsletter signup",
         "body_markdown": (
-            "Please confirm that you want to receive occasional Pabulib newsletter updates.\n\n"
+            "Thanks for signing up! Please confirm your email address to start receiving Pabulib updates \u2014 it only takes one click.\n\n"
             "[Confirm newsletter signup]({{ confirm_url }})\n\n"
+            "---\n\n"
+            "### A quick snapshot of Pabulib right now\n\n"
+            "Pabulib just turned **{{ pabulib_age_years }}**. Since 2020, we have been collecting and cleaning real-world participatory budgeting election data so researchers, city officials, and civic-tech folks everywhere can use it for free.\n\n"
+            "| Files | Countries | Cities | Projects | Votes |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| **{{ stats_files }}** | **{{ stats_countries }}** | **{{ stats_cities }}** | **{{ stats_projects }}** | **{{ stats_votes }}** |\n\n"
             "_If it was not you, you can simply ignore this email. We will not add this address to the active newsletter list unless the link is confirmed._"
         ),
     },
@@ -153,14 +159,13 @@ NEWSLETTER_TEMPLATE_DEFAULTS = {
         "subject": "Welcome to the Pabulib newsletter",
         "body_markdown": (
             "We are glad you decided to join the Pabulib newsletter. We will keep the updates short and focused on things that are actually useful.\n\n"
-            "**A first Pabulib fact:** Pabulib started in 2020. In 2026, that makes it six years old already.\n\n"
             "In future emails, you can expect notes about:\n\n"
             "- new datasets,\n"
             "- changes on the website,\n"
             "- tools and data format updates,\n"
             "- blog posts and articles about participatory budgeting.\n\n"
             "Happy to have you onboard!\n\n"
-            "Cheers,\n"
+            "Cheers,\n\n"
             "Pabulib Team"
         ),
     },
@@ -217,6 +222,7 @@ def _render_template_text(
     confirm_url: Optional[str] = None,
     file_count: Optional[int] = None,
     file_names: Optional[List[str]] = None,
+    extra: Optional[Dict[str, str]] = None,
 ) -> str:
     rendered = (text or "").replace("{{ name }}", name or "")
     if confirm_url is not None:
@@ -228,7 +234,30 @@ def _render_template_text(
         rendered = rendered.replace("{{ file_count }}", str(int(file_count)))
         rendered = rendered.replace("{{ file_word }}", file_word)
         rendered = rendered.replace("{{ file_list }}", file_list)
+    for key, value in (extra or {}).items():
+        rendered = rendered.replace("{{ " + key + " }}", value)
     return rendered
+
+
+_PABULIB_LAUNCH_YEAR = 2020
+
+
+def _newsletter_stats_placeholders() -> Dict[str, str]:
+    """Build {{ stats_* }} / {{ pabulib_age_years }} placeholders from live library stats."""
+    try:
+        totals, _series = _aggregate_statistics_cached()
+    except Exception:
+        totals = {}
+    age_years = max(datetime.utcnow().year - _PABULIB_LAUNCH_YEAR, 0)
+    return {
+        "pabulib_age_years": str(age_years),
+        "stats_files": _format_int(int(totals.get("total_files", 0) or 0)),
+        "stats_countries": _format_int(int(totals.get("total_countries", 0) or 0)),
+        "stats_cities": _format_int(int(totals.get("total_cities", 0) or 0)),
+        "stats_projects": _format_int(int(totals.get("total_projects", 0) or 0)),
+        "stats_votes": _format_int(int(totals.get("total_votes", 0) or 0)),
+        "stats_selected": _format_int(int(totals.get("total_selected_projects", 0) or 0)),
+    }
 
 
 def _record_upload_mail(
@@ -1252,12 +1281,16 @@ def newsletter_signup():
         header_template = _get_newsletter_template(s, "header")
         footer_template = _get_newsletter_template(s, "footer")
         confirm_template = _get_newsletter_template(s, "confirm")
+        stats_placeholders = _newsletter_stats_placeholders()
         header_markdown = _render_template_text(header_template.body_markdown, name=name)
         footer_markdown = _render_template_text(footer_template.body_markdown, name=name)
-        confirm_subject = _render_template_text(confirm_template.subject, name=name)
+        confirm_subject = _render_template_text(
+            confirm_template.subject, name=name, extra=stats_placeholders
+        )
         confirm_body_markdown = _render_template_text(
             confirm_template.body_markdown,
             name=name,
+            extra=stats_placeholders,
         )
         subscriber = (
             s.query(NewsletterSubscriber)
