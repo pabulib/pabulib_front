@@ -117,9 +117,11 @@ def create_app():
     # Register routes
     from .routes import bp as main_bp
     from .routes_admin import bp as admin_bp
+    from .pabustats import bp as pabustats_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(pabustats_bp)
 
     # Error handlers
     @app.errorhandler(400)

@@ -427,6 +427,15 @@ def refresh(full: bool = False) -> Dict[str, Any]:
         # Non-fatal in CLI context
         pass
 
+    # Keep Pabustats as a database-derived view of the current library. Cached
+    # rows for unchanged file versions are reused; changed files are recomputed.
+    try:
+        from scripts.pabustats_refresh import refresh_analyses
+
+        refresh_analyses(force=False, verbose=False)
+    except Exception as exc:
+        print(f"[WARN] Pabustats refresh failed: {exc}", flush=True)
+
     return {
         "processed": processed,
         "skipped": skipped,

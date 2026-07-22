@@ -1,0 +1,342 @@
+{% extends 'base.html' %}
+
+{% block title %}Pabustats – Participatory Budgeting Analysis{% endblock %}
+{% block meta_description %}Explore comparable statistics and rule-based analyses across participatory budgeting datasets in Pabulib.{% endblock %}
+{% block head %}
+<style>
+  .pabustats-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;padding:0}
+  .pabustats-mobile-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1rem;row-gap:.75rem;padding:0}
+  .pabustats-info-button{width:16px!important;min-width:16px!important;height:16px!important;min-height:16px!important;padding:0!important;font-size:10px!important}
+  @media (min-width:1024px){.pabustats-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+{% endblock %}
+
+{% block body %}
+{% macro column_help(label, explanation) -%}
+<span class="inline-flex items-center gap-1">
+  <span>{{ label }}</span>
+  <button type="button" data-column-help="{{ explanation }}" class="pabustats-info-button inline-flex shrink-0 items-center justify-center rounded-full border border-slate-400 font-bold normal-case leading-none text-slate-500 hover:border-indigo-500 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" aria-label="{{ label }}: {{ explanation }}" aria-describedby="pabustats-tooltip">i</button>
+</span>
+{%- endmacro %}
+{% macro sortable_header(label, key, explanation, table_name) -%}
+<span class="inline-flex items-center gap-2">
+  <button type="button" data-sort-table="{{ table_name }}" data-sort-key="{{ key }}" class="inline-flex min-h-0 min-w-0 cursor-pointer items-center gap-1 p-0 text-inherit hover:text-indigo-700 focus:outline-none focus:text-indigo-700" aria-label="Sort by {{ label }}" title="Sort by {{ label }}">
+    <span>{{ label }}</span><span data-sort-indicator aria-hidden="true" class="hidden text-[10px] text-indigo-700"></span>
+  </button>
+  <button type="button" data-column-help="{{ explanation }}" class="pabustats-info-button inline-flex shrink-0 items-center justify-center rounded-full border border-slate-400 font-bold normal-case leading-none text-slate-500 hover:border-indigo-500 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" aria-label="{{ label }}: {{ explanation }}" aria-describedby="pabustats-tooltip">i</button>
+</span>
+{%- endmacro %}
+<section class="mx-auto min-w-0 max-w-6xl px-5 pb-24 sm:px-4 sm:pb-32">
+  <header class="py-6 sm:py-8">
+    <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Pabulib analysis</p>
+    <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Pabustats</h1>
+    <p class="mt-2 max-w-3xl text-base leading-6 text-slate-600">Explore how official participatory budgeting outcomes represent voters, use available budgets, and compare with alternative allocation rules.</p>
+    <p class="mt-3 text-xs text-slate-500"><strong class="font-semibold text-slate-700">{{ snapshot.analysed_files }} of {{ snapshot.total_files }}</strong> current datasets can currently be analysed. Pabustats supports approval ballots with recorded winners.</p>
+  </header>
+
+  {% if snapshot.analysed_files %}
+  <section class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <h2 class="text-sm font-bold text-slate-900">Across analysed datasets</h2>
+    <div class="pabustats-summary-grid mt-3">
+      <div><strong class="block text-xl tabular-nums text-slate-900">{{ '{:,}'.format(snapshot.analysed_voters) }}</strong><span class="text-xs text-slate-500">{{ column_help('voter records', 'Total number of VOTES rows across the analysed datasets. Each row is treated as one voter record.') }}</span></div>
+      <div><strong class="block text-xl tabular-nums text-slate-900">{{ '%.1f%%'|format(snapshot.weighted_representation_rate * 100) }}</strong><span class="text-xs text-slate-500">{{ column_help('represented, voter-weighted', 'Share of all analysed voter records that approve at least one official winner. Larger datasets contribute proportionally more to this value.') }}</span></div>
+      <div><strong class="block text-xl tabular-nums text-slate-900">{{ '%.1f%%'|format(snapshot.mean_budget_utilisation * 100) if snapshot.mean_budget_utilisation is not none else '—' }}</strong><span class="text-xs text-slate-500">{{ column_help('mean budget used', 'Unweighted mean of budget utilisation across analysed datasets. Each dataset contributes equally, regardless of its number of voters.') }}</span></div>
+      <div><strong class="block text-xl tabular-nums text-slate-900">{{ '%.1f%%'|format(snapshot.mean_captured_approval_share * 100) if snapshot.mean_captured_approval_share is not none else '—' }}</strong><span class="text-xs text-slate-500">{{ column_help('mean captured approvals', 'Unweighted mean of the share of approvals given to official winners. Each analysed dataset contributes equally.') }}</span></div>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="mb-10 min-w-0 max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="border-b border-slate-200 p-4 sm:px-5">
+      <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Recorded outcomes</h2>
+          <p class="mt-1 max-w-2xl text-xs leading-5 text-slate-500">How much of the available budget the official winning projects use, and how well those winners represent the choices recorded by voters.</p>
+        </div>
+        <div class="flex w-full items-center gap-3 lg:w-auto">
+          <label for="pabustats-search" class="sr-only">Search datasets</label>
+          <input id="pabustats-search" type="search" autocomplete="off" placeholder="Filter city, year, country, or rule"
+                 class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 lg:w-80" />
+          <a href="{{ url_for('pabustats.export_csv', status='ready') }}" class="whitespace-nowrap text-xs font-semibold text-indigo-700 hover:underline">Download CSV</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="hidden overflow-x-auto md:block">
+      <table class="w-max min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">{{ sortable_header('Dataset', 'dataset', 'Place, edition, country, ballot type, and the rule recorded in the source file.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Votes', 'votes', 'Number of voter records in the dataset. One row in the VOTES section counts as one voter record.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Budget used', 'budget', 'Total cost of the recorded winning projects divided by the available budget.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Represented', 'represented', 'Share of voter records that approve at least one recorded winning project.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Unrepresented', 'unrepresented', 'Number of voter records that approve none of the recorded winning projects.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Avg. funded choices', 'average', 'Mean number of recorded winning projects approved by a voter record.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Median', 'median', 'Median number of recorded winning projects approved by a voter record.', 'recorded') }}</th>
+            <th class="px-4 py-3">{{ sortable_header('Choice distribution', 'three_plus', 'Share of voter records approving zero, one, two, or at least three recorded winners. Sorting uses the share with three or more.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Captured approvals', 'captured', 'Approvals given to recorded winners divided by all approvals cast in the dataset.', 'recorded') }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for row in rows %}
+          {% set analysis = row.analysis %}
+          <tr data-pabustats-row data-sort-row="recorded" data-sort-dataset="{{ (row.unit ~ ' ' ~ row.instance)|lower }}" data-sort-votes="{{ row.votes or 0 }}" data-sort-budget="{{ analysis.budget_utilisation or 0 }}" data-sort-represented="{{ analysis.representation_rate or 0 }}" data-sort-unrepresented="{{ analysis.unrepresented_voters or 0 }}" data-sort-average="{{ analysis.mean_approved_winners or 0 }}" data-sort-median="{{ analysis.median_approved_winners or 0 }}" data-sort-three_plus="{{ (analysis.voters_with_three_plus_funded_choices or 0) / analysis.analysed_voters if analysis.analysed_voters else 0 }}" data-sort-captured="{{ analysis.captured_approval_share or 0 }}" data-search="{{ (row.unit ~ ' ' ~ row.instance ~ ' ' ~ row.country ~ ' ' ~ row.subunit ~ ' ' ~ row.filename ~ ' ' ~ row.vote_type ~ ' ' ~ row.rule)|lower }}" class="hover:bg-slate-50/70">
+            <td class="px-4 py-4 min-w-64">
+              <a href="{{ url_for('main.preview_file', filename=row.filename) }}" class="font-semibold text-indigo-700 hover:text-indigo-900 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+              <div class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</div>
+              <div class="mt-1 text-xs text-slate-400">{{ row.vote_type }} · {{ row.rule }}</div>
+            </td>
+            <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ '{:,}'.format(row.votes) if row.votes is not none else '—' }}</td>
+            <td class="px-4 py-4 text-right tabular-nums font-medium text-slate-800">
+              {{ '%.1f%%'|format(analysis.budget_utilisation * 100) if analysis and analysis.status == 'ready' and analysis.budget_utilisation is not none else '—' }}
+            </td>
+            <td class="px-4 py-4 text-right tabular-nums font-medium text-slate-800">
+              {{ '%.1f%%'|format(analysis.representation_rate * 100) if analysis and analysis.status == 'ready' and analysis.representation_rate is not none else '—' }}
+            </td>
+            <td class="px-4 py-4 text-right tabular-nums text-slate-700">
+              {{ '{:,}'.format(analysis.unrepresented_voters) if analysis and analysis.status == 'ready' and analysis.unrepresented_voters is not none else '—' }}
+            </td>
+            <td class="px-4 py-4 text-right tabular-nums font-medium text-slate-800">
+              {{ '%.2f'|format(analysis.mean_approved_winners) if analysis and analysis.status == 'ready' and analysis.mean_approved_winners is not none else '—' }}
+            </td>
+            <td class="px-4 py-4 text-right tabular-nums text-slate-700">
+              {{ '%.1f'|format(analysis.median_approved_winners) if analysis and analysis.status == 'ready' and analysis.median_approved_winners is not none else '—' }}
+            </td>
+            <td class="px-4 py-4 min-w-44">
+              {% if analysis and analysis.status == 'ready' and analysis.analysed_voters %}
+                {% set total_voters = analysis.analysed_voters %}
+                {% set zero = analysis.unrepresented_voters or 0 %}
+                {% set one = analysis.voters_with_one_funded_choice or 0 %}
+                {% set two = analysis.voters_with_two_funded_choices or 0 %}
+                {% set three = analysis.voters_with_three_plus_funded_choices or 0 %}
+                <div class="flex h-3 w-full overflow-hidden rounded-full bg-slate-100" aria-label="Funded choices distribution">
+                  <span class="bg-slate-400" style="width:{{ zero * 100 / total_voters }}%" title="0 choices: {{ '{:,}'.format(zero) }}"></span>
+                  <span class="bg-sky-300" style="width:{{ one * 100 / total_voters }}%" title="1 choice: {{ '{:,}'.format(one) }}"></span>
+                  <span class="bg-indigo-400" style="width:{{ two * 100 / total_voters }}%" title="2 choices: {{ '{:,}'.format(two) }}"></span>
+                  <span class="bg-indigo-700" style="width:{{ three * 100 / total_voters }}%" title="3+ choices: {{ '{:,}'.format(three) }}"></span>
+                </div>
+                <div class="mt-1.5 flex justify-between text-[10px] text-slate-500"><span>0</span><span>1</span><span>2</span><span>3+</span></div>
+              {% else %}—{% endif %}
+            </td>
+            <td class="px-4 py-4 text-right tabular-nums font-medium text-slate-800">
+              {{ '%.1f%%'|format(analysis.captured_approval_share * 100) if analysis and analysis.status == 'ready' and analysis.captured_approval_share is not none else '—' }}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" class="px-5 py-12 text-center text-slate-500">No analysed datasets are available.</td></tr>
+          {% endfor %}
+          <tr id="pabustats-no-results" class="hidden"><td colspan="9" class="px-5 py-10 text-center text-slate-500">No datasets match this search.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="divide-y divide-slate-200 md:hidden">
+      {% for row in rows %}
+      {% set analysis = row.analysis %}
+      <article data-pabustats-mobile-row data-search="{{ (row.unit ~ ' ' ~ row.instance ~ ' ' ~ row.country ~ ' ' ~ row.subunit ~ ' ' ~ row.filename ~ ' ' ~ row.vote_type ~ ' ' ~ row.rule)|lower }}" class="p-4">
+        <a href="{{ url_for('main.preview_file', filename=row.filename) }}" class="font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+        <p class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %} · {{ row.vote_type }} · {{ row.rule }}</p>
+        <dl class="pabustats-mobile-metrics mt-4 text-sm">
+          <div><dt class="text-xs text-slate-500">Votes</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '{:,}'.format(row.votes) if row.votes is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Budget used</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.budget_utilisation * 100) if analysis.budget_utilisation is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Represented</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.representation_rate * 100) if analysis.representation_rate is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Unrepresented</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '{:,}'.format(analysis.unrepresented_voters) if analysis.unrepresented_voters is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Avg. funded choices</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.2f'|format(analysis.mean_approved_winners) if analysis.mean_approved_winners is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Median funded choices</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f'|format(analysis.median_approved_winners) if analysis.median_approved_winners is not none else '—' }}</dd></div>
+          <div class="col-span-2"><dt class="text-xs text-slate-500">Captured approvals</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.captured_approval_share * 100) if analysis.captured_approval_share is not none else '—' }}</dd></div>
+        </dl>
+      </article>
+      {% else %}
+      <p class="px-5 py-10 text-center text-sm text-slate-500">No analysed datasets are available.</p>
+      {% endfor %}
+      <p id="pabustats-mobile-no-results" class="hidden px-5 py-10 text-center text-sm text-slate-500">No datasets match this search.</p>
+    </div>
+
+    <div class="border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs leading-5 text-slate-500">
+      Click a column heading to sort the table; click it again to reverse the order.
+    </div>
+  </section>
+
+  <section class="mb-10 min-w-0 max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="border-b border-slate-200 p-5 sm:p-6">
+      <p class="text-xs font-bold uppercase tracking-wide text-indigo-700">Rule sensitivity</p>
+      <h2 class="mt-1 text-2xl font-bold text-slate-900">Recorded outcome vs MES/Add1 comparison</h2>
+      <p class="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
+        The alternative is <code>equalshares/add1-comparison</code>: MES with Add1 followed by its existing comparison step against greedy. Positive representation changes favour the alternative outcome.
+      </p>
+    </div>
+    <div class="hidden overflow-x-auto md:block">
+      <table class="w-max min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3">{{ sortable_header('Dataset', 'dataset', 'Place and edition being compared. Open it to inspect the full Rule Comparison.', 'sensitivity') }}</th>
+            <th class="px-4 py-3">{{ sortable_header('Final alternative', 'alternative', 'Alternative outcome selected by the existing MES/Add1 comparison procedure.', 'sensitivity') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Winner similarity', 'similarity', 'Jaccard similarity between the official and alternative sets of winning projects: intersection divided by union.', 'sensitivity') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Official winners replaced', 'churn', 'Share of official winning projects that are absent from the alternative outcome.', 'sensitivity') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Budget removed / added', 'budget_changed', 'Cost of projects removed from and added to the outcome, each divided by the dataset budget. Sorting uses their combined share.', 'sensitivity') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Representation change', 'representation_change', 'Percentage-point change in the share of voter records approving at least one winner. Positive values favour the alternative.', 'sensitivity') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Voters gaining / losing', 'voter_change', 'Voter records represented only by the alternative outcome / only by the official outcome. Sorting uses the net gain.', 'sensitivity') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Avg. choices change', 'choices_change', 'Change in the mean number of funded choices per voter record: alternative minus official.', 'sensitivity') }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for row in sensitivity_rows %}
+          {% set analysis = row.analysis %}
+          <tr data-sort-row="sensitivity" data-sort-dataset="{{ (row.unit ~ ' ' ~ row.instance)|lower }}" data-sort-alternative="{{ analysis.comparison_selected|lower }}" data-sort-similarity="{{ analysis.winner_jaccard or 0 }}" data-sort-churn="{{ analysis.official_winner_churn or 0 }}" data-sort-budget_changed="{{ (analysis.removed_budget_share or 0) + (analysis.added_budget_share or 0) }}" data-sort-representation_change="{{ analysis.representation_rate_change or 0 }}" data-sort-voter_change="{{ (analysis.voters_gaining_representation or 0) - (analysis.voters_losing_representation or 0) }}" data-sort-choices_change="{{ analysis.mean_funded_choices_change or 0 }}" class="hover:bg-slate-50/70">
+            <td class="min-w-56 px-4 py-4">
+              <a href="{{ url_for('main.preview_file', filename=row.filename) }}?tab=comparison" class="font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+              <div class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</div>
+            </td>
+            <td class="px-4 py-4 text-xs font-semibold text-slate-700">{{ analysis.comparison_selected }}</td>
+            <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%.1f%%'|format(analysis.winner_jaccard * 100) if analysis.winner_jaccard is not none else '—' }}</td>
+            <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%.1f%%'|format(analysis.official_winner_churn * 100) if analysis.official_winner_churn is not none else '—' }}</td>
+            <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ '%.1f%%'|format(analysis.removed_budget_share * 100) if analysis.removed_budget_share is not none else '—' }} / {{ '%.1f%%'|format(analysis.added_budget_share * 100) if analysis.added_budget_share is not none else '—' }}</td>
+            <td class="px-4 py-4 text-right tabular-nums font-semibold {{ 'text-emerald-700' if analysis.representation_rate_change and analysis.representation_rate_change > 0 else ('text-red-700' if analysis.representation_rate_change and analysis.representation_rate_change < 0 else 'text-slate-700') }}">{{ '%+.1f pp'|format(analysis.representation_rate_change * 100) if analysis.representation_rate_change is not none else '—' }}</td>
+            <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ '{:,}'.format(analysis.voters_gaining_representation or 0) }} / {{ '{:,}'.format(analysis.voters_losing_representation or 0) }}</td>
+            <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%+.2f'|format(analysis.mean_funded_choices_change) if analysis.mean_funded_choices_change is not none else '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="px-5 py-10 text-center text-slate-500">Rule-sensitivity results will appear after the next Pabustats database refresh.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="divide-y divide-slate-200 md:hidden">
+      {% for row in sensitivity_rows %}
+      {% set analysis = row.analysis %}
+      <article class="p-4">
+        <a href="{{ url_for('main.preview_file', filename=row.filename) }}?tab=comparison" class="font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+        <p class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</p>
+        <dl class="pabustats-mobile-metrics mt-4 text-sm">
+          <div class="col-span-2"><dt class="text-xs text-slate-500">Final alternative</dt><dd class="mt-0.5 break-words font-medium">{{ analysis.comparison_selected }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Winner similarity</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.winner_jaccard * 100) if analysis.winner_jaccard is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Official winners replaced</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.official_winner_churn * 100) if analysis.official_winner_churn is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Budget removed / added</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.removed_budget_share * 100) if analysis.removed_budget_share is not none else '—' }} / {{ '%.1f%%'|format(analysis.added_budget_share * 100) if analysis.added_budget_share is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Representation change</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%+.1f pp'|format(analysis.representation_rate_change * 100) if analysis.representation_rate_change is not none else '—' }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Voters gaining / losing</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '{:,}'.format(analysis.voters_gaining_representation or 0) }} / {{ '{:,}'.format(analysis.voters_losing_representation or 0) }}</dd></div>
+          <div><dt class="text-xs text-slate-500">Avg. choices change</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%+.2f'|format(analysis.mean_funded_choices_change) if analysis.mean_funded_choices_change is not none else '—' }}</dd></div>
+        </dl>
+      </article>
+      {% else %}
+      <p class="px-5 py-10 text-center text-sm text-slate-500">Rule-sensitivity results will appear after the next Pabustats database refresh.</p>
+      {% endfor %}
+    </div>
+    <div class="border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs leading-5 text-slate-500">
+      Open a dataset for the detailed Rule Comparison.
+    </div>
+  </section>
+
+  <aside class="mb-8 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">
+    <strong class="font-semibold text-slate-800">Coverage and methodology.</strong>
+    Both tables currently cover {{ snapshot.analysed_files }} of {{ snapshot.total_files }} current datasets. The supported ballot type is <strong class="font-semibold">approval voting</strong>, and a recorded <code>selected</code> value is required to identify the official winners. Of the datasets not shown, {{ snapshot.missing_selected_field }} have no <code>selected</code> field, {{ snapshot.no_recorded_winners }} record no winners, and {{ snapshot.non_approval_files }} use a non-approval or unspecified ballot type; these categories may overlap. One VOTES row is treated as one voter record.
+  </aside>
+
+  <p class="text-xs leading-5 text-slate-500">Open a dataset to inspect its projects and source data in Preview.</p>
+</section>
+
+<div id="pabustats-tooltip" role="tooltip" class="pointer-events-none fixed z-50 hidden max-w-xs rounded-lg bg-slate-900 px-3 py-2 text-xs font-normal normal-case leading-5 text-white shadow-xl"></div>
+
+<script>
+  (() => {
+    const input = document.getElementById('pabustats-search');
+    const rows = Array.from(document.querySelectorAll('[data-pabustats-row]'));
+    const mobileRows = Array.from(document.querySelectorAll('[data-pabustats-mobile-row]'));
+    const count = document.getElementById('pabustats-visible-count');
+    const empty = document.getElementById('pabustats-no-results');
+    const mobileEmpty = document.getElementById('pabustats-mobile-no-results');
+    const tooltip = document.getElementById('pabustats-tooltip');
+    const helpButtons = Array.from(document.querySelectorAll('[data-column-help]'));
+    let activeHelp = null;
+    const hideHelp = () => {
+      if (tooltip) tooltip.classList.add('hidden');
+      activeHelp = null;
+    };
+    const showHelp = (button) => {
+      if (!tooltip) return;
+      activeHelp = button;
+      tooltip.textContent = button.dataset.columnHelp;
+      tooltip.classList.remove('hidden');
+      const buttonRect = button.getBoundingClientRect();
+      const tooltipRect = tooltip.getBoundingClientRect();
+      const left = Math.min(window.innerWidth - tooltipRect.width - 12, Math.max(12, buttonRect.left + buttonRect.width / 2 - tooltipRect.width / 2));
+      const below = buttonRect.bottom + 8;
+      const top = below + tooltipRect.height <= window.innerHeight - 12 ? below : buttonRect.top - tooltipRect.height - 8;
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${Math.max(12, top)}px`;
+    };
+    helpButtons.forEach((button) => {
+      button.addEventListener('mouseenter', () => showHelp(button));
+      button.addEventListener('mouseleave', hideHelp);
+      button.addEventListener('focus', () => showHelp(button));
+      button.addEventListener('blur', hideHelp);
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        activeHelp === button ? hideHelp() : showHelp(button);
+      });
+    });
+    document.addEventListener('click', hideHelp);
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideHelp(); });
+    window.addEventListener('resize', hideHelp);
+    document.addEventListener('scroll', hideHelp, true);
+
+    const sortState = {};
+    document.querySelectorAll('[data-sort-table]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const tableName = button.dataset.sortTable;
+        const key = button.dataset.sortKey;
+        const stringValue = key === 'dataset' || key === 'alternative';
+        const previous = sortState[tableName];
+        const direction = previous && previous.key === key
+          ? (previous.direction === 'asc' ? 'desc' : 'asc')
+          : (stringValue ? 'asc' : 'desc');
+        sortState[tableName] = { key, direction };
+
+        const tableRows = Array.from(document.querySelectorAll(`[data-sort-row="${tableName}"]`));
+        if (!tableRows.length) return;
+        tableRows.sort((left, right) => {
+          const leftRaw = left.getAttribute(`data-sort-${key}`) || '';
+          const rightRaw = right.getAttribute(`data-sort-${key}`) || '';
+          const comparison = stringValue
+            ? leftRaw.localeCompare(rightRaw, undefined, { numeric: true, sensitivity: 'base' })
+            : (Number(leftRaw) - Number(rightRaw));
+          return direction === 'asc' ? comparison : -comparison;
+        });
+        const parent = tableRows[0].parentElement;
+        const anchor = Array.from(parent.children).find((child) => !child.matches(`[data-sort-row="${tableName}"]`)) || null;
+        tableRows.forEach((row) => parent.insertBefore(row, anchor));
+
+        document.querySelectorAll(`[data-sort-table="${tableName}"]`).forEach((sortButton) => {
+          const active = sortButton === button;
+          const indicator = sortButton.querySelector('[data-sort-indicator]');
+          if (indicator) {
+            indicator.textContent = active ? (direction === 'asc' ? '↑' : '↓') : '';
+            indicator.classList.toggle('hidden', !active);
+          }
+          sortButton.closest('th')?.setAttribute('aria-sort', active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none');
+        });
+      });
+    });
+
+    if (!input) return;
+    const normalize = (value) => String(value || '').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    input.addEventListener('input', () => {
+      const terms = normalize(input.value).trim().split(/\s+/).filter(Boolean);
+      let visible = 0;
+      rows.forEach((row) => {
+        const haystack = normalize(row.dataset.search);
+        const show = terms.every((term) => haystack.includes(term));
+        row.classList.toggle('hidden', !show);
+        if (show) visible += 1;
+      });
+      mobileRows.forEach((row) => {
+        const haystack = normalize(row.dataset.search);
+        row.classList.toggle('hidden', !terms.every((term) => haystack.includes(term)));
+      });
+      if (count) count.textContent = visible.toLocaleString('en');
+      if (empty) empty.classList.toggle('hidden', visible !== 0);
+      if (mobileEmpty) mobileEmpty.classList.toggle('hidden', visible !== 0);
+    });
+  })();
+</script>
+{% endblock %}

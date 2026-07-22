@@ -41,7 +41,14 @@ def get_or_compute_rule_comparison(
         .first()
     )
     if cached and cached.file_mtime == file_mtime:
-        return json.loads(cached.data)
+        cached_payload = json.loads(cached.data)
+        if cached_payload.get("filename") == filename:
+            return cached_payload
+        # PBFile ids can be reassigned by a refresh. A cache entry must not
+        # follow the numeric id to a different filename.
+        session.delete(cached)
+        session.flush()
+        cached = None
 
     stable_cached = _find_stable_cached_comparison(
         session=session,

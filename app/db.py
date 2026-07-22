@@ -95,6 +95,61 @@ def get_runtime_schema_statements() -> list[str]:
                 "CREATE INDEX ix_upload_mail_logs_event_created ON upload_mail_logs (event, created_at)"
             )
 
+    if "pabustats_analyses" in table_names:
+        pabustats_columns = {
+            col["name"] for col in inspector.get_columns("pabustats_analyses")
+        }
+        pabustats_indexes = {
+            idx["name"] for idx in inspector.get_indexes("pabustats_analyses")
+        }
+        if "file_name" not in pabustats_columns:
+            statements.append(
+                "ALTER TABLE pabustats_analyses ADD COLUMN file_name VARCHAR(255) NULL AFTER file_id"
+            )
+        if "captured_approval_share" not in pabustats_columns:
+            statements.append(
+                "ALTER TABLE pabustats_analyses ADD COLUMN captured_approval_share FLOAT NULL AFTER median_approved_winners"
+            )
+        if "voters_with_one_funded_choice" not in pabustats_columns:
+            statements.append(
+                "ALTER TABLE pabustats_analyses ADD COLUMN voters_with_one_funded_choice INTEGER NULL AFTER captured_approval_share"
+            )
+        if "voters_with_two_funded_choices" not in pabustats_columns:
+            statements.append(
+                "ALTER TABLE pabustats_analyses ADD COLUMN voters_with_two_funded_choices INTEGER NULL AFTER voters_with_one_funded_choice"
+            )
+        if "voters_with_three_plus_funded_choices" not in pabustats_columns:
+            statements.append(
+                "ALTER TABLE pabustats_analyses ADD COLUMN voters_with_three_plus_funded_choices INTEGER NULL AFTER voters_with_two_funded_choices"
+            )
+        comparison_columns = [
+            ("comparison_status", "VARCHAR(32)"),
+            ("comparison_rule", "VARCHAR(64)"),
+            ("comparison_selected", "VARCHAR(64)"),
+            ("winner_jaccard", "FLOAT"),
+            ("official_winner_churn", "FLOAT"),
+            ("removed_budget_share", "FLOAT"),
+            ("added_budget_share", "FLOAT"),
+            ("alternative_representation_rate", "FLOAT"),
+            ("representation_rate_change", "FLOAT"),
+            ("voters_gaining_representation", "INTEGER"),
+            ("voters_losing_representation", "INTEGER"),
+            ("mean_funded_choices_change", "FLOAT"),
+        ]
+        for column_name, column_type in comparison_columns:
+            if column_name not in pabustats_columns:
+                statements.append(
+                    f"ALTER TABLE pabustats_analyses ADD COLUMN {column_name} {column_type} NULL"
+                )
+        if "ix_pabustats_analyses_comparison_status" not in pabustats_indexes:
+            statements.append(
+                "CREATE INDEX ix_pabustats_analyses_comparison_status ON pabustats_analyses (comparison_status)"
+            )
+        if "ix_pabustats_analyses_file_name" not in pabustats_indexes:
+            statements.append(
+                "CREATE UNIQUE INDEX ix_pabustats_analyses_file_name ON pabustats_analyses (file_name)"
+            )
+
     # Temporary April 2026 migration: rename target -> beneficiaries in DB schema.
     if "has_target" in columns and "has_beneficiaries" not in columns:
         statements.append(

@@ -4,6 +4,7 @@ from typing import Optional
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -420,6 +421,59 @@ class PBRuleComparison(Base):
             name="uq_pb_rule_comparisons_file_rule",
         ),
         Index("ix_pb_rule_comparisons_computed_at", "computed_at"),
+    )
+
+
+class PabustatsAnalysis(Base):
+    """Versioned cache for recorded-outcome Pabustats metrics."""
+
+    __tablename__ = "pabustats_analyses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    file_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("pb_files.id"), unique=True, nullable=False, index=True
+    )
+    file_name: Mapped[Optional[str]] = mapped_column(
+        String(255), unique=True, nullable=True, index=True
+    )
+    file_mtime: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    message: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+
+    analysed_voters: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    selected_cost: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    budget_utilisation: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    represented_voters: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    unrepresented_voters: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    representation_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    mean_approved_winners: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    median_approved_winners: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    captured_approval_share: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    voters_with_one_funded_choice: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    voters_with_two_funded_choices: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    voters_with_three_plus_funded_choices: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    comparison_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
+    comparison_rule: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    comparison_selected: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    winner_jaccard: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    official_winner_churn: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    removed_budget_share: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    added_budget_share: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    alternative_representation_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    representation_rate_change: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    voters_gaining_representation: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    voters_losing_representation: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    mean_funded_choices_change: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
+    data: Mapped[str] = mapped_column(MEDIUMTEXT, nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False, index=True
+    )
+
+    __table_args__ = (
+        Index("ix_pabustats_analyses_status_computed", "status", "computed_at"),
     )
 
 

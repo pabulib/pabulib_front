@@ -857,6 +857,7 @@ def _sitemap_entries() -> List[Dict[str, str]]:
         {"loc": f"{base}/", "changefreq": "daily", "priority": "1.0", "lastmod": now_iso},
         {"loc": f"{base}/format", "changefreq": "monthly", "priority": "0.8", "lastmod": now_iso},
         {"loc": f"{base}/statistics", "changefreq": "daily", "priority": "0.8", "lastmod": now_iso},
+        {"loc": f"{base}/pabustats", "changefreq": "weekly", "priority": "0.8", "lastmod": now_iso},
         {"loc": f"{base}/details", "changefreq": "daily", "priority": "0.7", "lastmod": now_iso},
         {"loc": f"{base}/details?tab=categories", "changefreq": "daily", "priority": "0.7", "lastmod": now_iso},
         {"loc": f"{base}/details?tab=beneficiaries", "changefreq": "daily", "priority": "0.7", "lastmod": now_iso},

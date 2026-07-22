@@ -1,0 +1,226 @@
+# Pabustats
+
+Pabustats is Pabulib's cross-dataset analysis workspace. It turns the files
+already available in Pabulib into comparable, documented statistics about
+participatory budgeting outcomes and their sensitivity to allocation rules.
+
+The public entry point is `/pabustats`.
+
+## Why this is a separate area
+
+Pabulib already has three related surfaces:
+
+- `/statistics` describes the coverage of the library: files, cities, years,
+  vote types, projects, and votes.
+- `/preview/<filename>` explains one file and contains the experimental Rule
+  Comparison tab.
+- `/pabustats` compares outcomes across datasets and provides reusable
+  summary tables.
+
+Pabustats should not introduce another single-file report that duplicates the
+preview page. When a Pabustats result needs project-level inspection, it should
+link to the existing preview and its Rule Comparison tab.
+
+## What existed before
+
+The historical `Grzesiek3713/pabustats` Django application was a small rule
+analysis laboratory. It could:
+
+- select a stored election or accept an uploaded Pabulib file;
+- run several voting rules;
+- compare citywide and districtwise execution;
+- compare score and cost interpretations of utilities;
+- choose a base rule and display project-level winner differences;
+- calculate total cost, total utility, voter utility, voter strength, and
+  subunit strength;
+- aggregate selected metrics across locations;
+- cache simulations in its own database.
+
+We want to retain the useful research questions, not the old architecture. The
+historical app bundled data files, copied rule implementations, and maintained
+models separate from the current Pabulib library.
+
+## Current implementation
+
+The first working release is available at `/pabustats`. It includes:
+
+- a database-backed, versioned analysis cache in `pabustats_analyses`;
+- a batch refresh command that computes results outside public requests;
+- a compact cross-dataset summary;
+- a live, diacritic-insensitive dataset search;
+- sortable desktop tables and dedicated mobile cards;
+- links back to Preview and its detailed Rule Comparison;
+- a CSV export of the recorded-outcome and rule-sensitivity metrics;
+- stored reasons explaining why a dataset cannot currently be analysed.
+
+The public endpoint only reads stored results. It never parses PB files, runs
+rules, or calculates statistics during a request.
+
+### Recorded-outcome metrics
+
+- voter records;
+- official winners' budget utilisation;
+- represented and unrepresented voter records;
+- mean and median funded choices per voter record;
+- the `0 / 1 / 2 / 3+` funded-choice distribution;
+- share of all approvals captured by official winners.
+
+### Cross-dataset aggregates
+
+- total analysed voter records;
+- voter-weighted representation;
+- unweighted mean budget utilisation;
+- unweighted mean captured-approval share.
+
+### Rule-sensitivity metrics
+
+- official outcome versus `equalshares/add1-comparison`;
+- final alternative selected by the comparison procedure;
+- winner Jaccard similarity and official-winner churn;
+- removed and added budget shares;
+- change in representation;
+- voter records gaining or losing representation;
+- change in mean funded choices.
+
+Every table column has an in-page definition. Columns can be sorted in either
+direction. On mobile, the same values are presented as readable cards rather
+than a clipped wide table.
+
+Financial comparisons across cities must use normalised values such as a share
+of the available budget. Nominal amounts in different currencies must not be
+ranked together.
+
+## Initial scope
+
+- Use current `PBFile` records and their existing file paths.
+- Start with approval ballots when a metric requires voter-level approvals.
+- Treat the winners recorded in the file as the official outcome; do not infer
+  them from the `rule` metadata.
+- Keep the current Rule Comparison implementation and UI unchanged.
+- Link Pabustats rows to `/preview/<filename>?tab=comparison` for detailed
+  inspection.
+- Store unavailable states and their reasons, but omit ineligible datasets from
+  public comparison tables instead of presenting rows full of missing values.
+- Publish a definition and denominator for every metric.
+- Provide a CSV download of the stored results.
+
+Custom file uploads, arbitrary rule parameters, notebooks, and districtwise
+reconstruction are later features, not requirements for the first release.
+
+## Code structure
+
+- `app/pabustats/routes.py` owns the `/pabustats` blueprint.
+- `app/templates/pabustats/` owns its templates.
+- `app/pabustats/service.py` owns metric computation and persistence, separated
+  from routes and presentation.
+- Shared Pabulib parsing remains in `app/utils/`.
+- The existing preview comparison remains in
+  `app/services/rule_comparison_service.py` until a tested shared rule adapter
+  is ready.
+
+Computed results live in `pabustats_analyses` rather than adding many derived
+columns to `PBFile`. The cache identity includes:
+
+- file ID and a stable file fingerprint;
+- analysis schema version;
+- metric/rule configuration;
+- rule-engine version.
+
+Frequently displayed metrics are stored as scalar columns, together with the
+analysis status, error/unavailability reason, file identity, and methodology
+version.
+
+## Methodological guardrails
+
+- Validate rule results against the maintained `pabutools` package before
+  presenting them as canonical.
+- Name greedy variants precisely. Ordering by raw approval count is different
+  from ordering by approval-to-cost ratio.
+- Distinguish MES/Add1 from the final `equalshares/add1-comparison` outcome,
+  which may switch to a greedy benchmark.
+- Version metric definitions. A cached number without its methodology version
+  is not a reproducible result.
+- Add fixture-based tests for every supported vote type and unavailable-data
+  state.
+
+## Delivery plan
+
+### Phase 0 — skeleton (completed)
+
+- register `/pabustats` as a separate blueprint;
+- publish the product scope and roadmap;
+- show a metadata-only snapshot of potentially analysable files;
+- do not create speculative database tables.
+
+### Phase 1 — recorded-outcome summaries (completed for approval ballots)
+
+- inventory metric availability across current files;
+- define and test the first metric contract;
+- calculate budget utilisation and approval representation statistics;
+- add the filterable dataset table;
+- link each row to the existing preview;
+- add a CSV export.
+
+The first Phase 1 slice is now available: the dataset explorer can calculate
+and persist budget utilisation, the represented-voter rate, the mean and
+median number of approved recorded winners per voter record, and the share of
+approvals captured by the recorded winners.
+
+The main table contains analysed datasets only. Files without a `selected`
+field, files recording no winners, and unsupported vote types are omitted from
+the comparison and summarised in the shared coverage note. The currently
+supported ballot type is approval voting. Exclusion categories may overlap.
+The stored `0 / 1 / 2 / 3+` funded-choice counts power the per-dataset
+representation distribution.
+
+The landing page also reports cross-dataset aggregates read from the analysis
+table: total voter records, voter-weighted representation, and unweighted means
+of budget utilisation and captured approval share.
+
+The public page and `/pabustats/export.csv` read only current, version-matched
+rows from `pabustats_analyses`. Refresh the table with:
+
+```bash
+python -m scripts.pabustats_refresh
+```
+
+Use `--force` after a methodology change, `--limit N` while testing, or
+`--file <exact-filename>` for one dataset. Both successful results and explicit
+unavailability reasons are stored in the database.
+
+### Phase 2 — rule sensitivity (first slice completed)
+
+- reuse the maintained Rule Comparison calculation;
+- calculate the official outcome and MES/Add1 comparison outcome;
+- add overlap, churn, budget-change, and representation-change metrics;
+- store the results in the versioned analysis cache;
+- leave pairwise voter preference and additional rule families for a later
+  slice.
+
+The first Phase 2 slice stores official-vs-`equalshares/add1-comparison`
+sensitivity metrics: winner Jaccard similarity, official-winner churn, removed
+and added budget shares, alternative representation, voters gaining or losing
+representation, and the mean change in funded choices.
+
+### Phase 3 — comparisons and research outputs
+
+- compare selected datasets and city-year series;
+- add downloadable summary tables and permanent filtered URLs;
+- publish methodology pages and reproducible notebooks;
+- expose a documented, versioned API if there is external demand.
+
+## Immediate next steps
+
+1. Investigate missing `selected` values and increase coverage beyond the small
+   set of datasets currently eligible for analysis.
+2. Add fixture-based tests covering more real-world file shapes and every
+   stored unavailability reason.
+3. Add a Pabustats section to Preview for per-dataset distributions and a clear
+   official-versus-alternative project breakdown.
+4. Add country, year, rule, size, and geographic-scope filters once coverage is
+   large enough for them to be useful.
+5. Add multi-dataset selection, comparison charts, permanent filtered URLs, and
+   downloadable comparison tables.
+6. Consider further metrics: vote-length distribution, support concentration,
+   cost per represented voter, high-support unfunded projects, and the
+   relationship between project cost and support.
