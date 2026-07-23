@@ -8,6 +8,9 @@
   .pabustats-mobile-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1rem;row-gap:.75rem;padding:0}
   .pabustats-info-button{width:16px!important;min-width:16px!important;height:16px!important;min-height:16px!important;padding:0!important;font-size:10px!important}
   @media (min-width:1024px){.pabustats-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .pabustats-dataset-cell{max-width:220px}
+  .pabustats-collapse-chevron{transition:transform .15s ease}
+  [aria-expanded="false"] .pabustats-collapse-chevron{transform:rotate(-90deg)}
 </style>
 {% endblock %}
 
@@ -50,7 +53,10 @@
     <div class="border-b border-slate-200 p-4 sm:px-5">
       <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h2 class="text-xl font-bold text-slate-900">Recorded outcomes</h2>
+          <button type="button" id="pabustats-recorded-toggle" aria-expanded="true" aria-controls="pabustats-recorded-body" class="inline-flex items-center gap-1.5 text-left">
+            <svg class="pabustats-collapse-chevron h-4 w-4 shrink-0 text-slate-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" /></svg>
+            <h2 class="text-xl font-bold text-slate-900">Recorded outcomes</h2>
+          </button>
           <p class="mt-1 max-w-2xl text-xs leading-5 text-slate-500">How much of the available budget the official winning projects use, and how well those winners represent the choices recorded by voters.</p>
         </div>
         <div class="flex w-full items-center gap-3 lg:w-auto">
@@ -62,13 +68,14 @@
       </div>
     </div>
 
+    <div id="pabustats-recorded-body">
     <div class="hidden overflow-x-auto md:block">
       <table class="w-max min-w-full divide-y divide-slate-200 text-sm">
         <thead class="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
           <tr>
             <th class="px-4 py-3">{{ sortable_header('Dataset', 'dataset', 'Place, edition, country, ballot type, and the rule recorded in the source file.', 'recorded') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Votes', 'votes', 'Number of voter records in the dataset. One row in the VOTES section counts as one voter record.', 'recorded') }}</th>
-            <th class="px-4 py-3 text-right">{{ sortable_header('Budget used', 'budget', 'Total cost of the recorded winning projects divided by the available budget.', 'recorded') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Budget used', 'budget', 'Total cost of all recorded winners (any non-zero selected value) divided by the available budget, capped at 100%. Some winners (selected=2/3) may be funded partially from outside the regular budget, e.g. reserve funds or a top-up.', 'recorded') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Represented', 'represented', 'Share of voter records that approve at least one recorded winning project.', 'recorded') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Unrepresented', 'unrepresented', 'Number of voter records that approve none of the recorded winning projects.', 'recorded') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Avg. funded choices', 'average', 'Mean number of recorded winning projects approved by a voter record.', 'recorded') }}</th>
@@ -80,11 +87,11 @@
         <tbody class="divide-y divide-slate-100 bg-white">
           {% for row in rows %}
           {% set analysis = row.analysis %}
-          <tr data-pabustats-row data-sort-row="recorded" data-sort-dataset="{{ (row.unit ~ ' ' ~ row.instance)|lower }}" data-sort-votes="{{ row.votes or 0 }}" data-sort-budget="{{ analysis.budget_utilisation or 0 }}" data-sort-represented="{{ analysis.representation_rate or 0 }}" data-sort-unrepresented="{{ analysis.unrepresented_voters or 0 }}" data-sort-average="{{ analysis.mean_approved_winners or 0 }}" data-sort-median="{{ analysis.median_approved_winners or 0 }}" data-sort-three_plus="{{ (analysis.voters_with_three_plus_funded_choices or 0) / analysis.analysed_voters if analysis.analysed_voters else 0 }}" data-sort-captured="{{ analysis.captured_approval_share or 0 }}" data-search="{{ (row.unit ~ ' ' ~ row.instance ~ ' ' ~ row.country ~ ' ' ~ row.subunit ~ ' ' ~ row.filename ~ ' ' ~ row.vote_type ~ ' ' ~ row.rule)|lower }}" class="hover:bg-slate-50/70">
-            <td class="px-4 py-4 min-w-64">
-              <a href="{{ url_for('main.preview_file', filename=row.filename) }}" class="font-semibold text-indigo-700 hover:text-indigo-900 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
-              <div class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</div>
-              <div class="mt-1 text-xs text-slate-400">{{ row.vote_type }} · {{ row.rule }}</div>
+          <tr data-pabustats-row data-sort-row="recorded" data-sort-dataset="{{ (row.unit ~ ' ' ~ row.instance)|lower }}" data-sort-votes="{{ row.votes or 0 }}" data-sort-budget="{{ analysis.budget_utilisation or 0 }}" data-sort-represented="{{ analysis.representation_rate or 0 }}" data-sort-unrepresented="{{ analysis.unrepresented_voters or 0 }}" data-sort-average="{{ analysis.mean_approved_winners or 0 }}" data-sort-median="{{ analysis.median_approved_winners or 0 }}" data-sort-three_plus="{{ (analysis.voters_with_three_plus_funded_choices or 0) / analysis.analysed_voters if analysis.analysed_voters else 0 }}" data-sort-captured="{{ analysis.captured_approval_share or 0 }}" data-search="{{ (row.unit ~ ' ' ~ row.instance ~ ' ' ~ row.country ~ ' ' ~ row.subunit ~ ' ' ~ row.filename ~ ' ' ~ row.vote_type ~ ' ' ~ row.rule)|lower }}" class="hover:bg-slate-50/70{% if loop.index0 >= 20 %} hidden{% endif %}">
+            <td class="pabustats-dataset-cell px-4 py-4">
+              <a href="{{ url_for('main.preview_file', filename=row.filename) }}" title="{{ row.unit }} · {{ row.instance }}" class="block truncate font-semibold text-indigo-700 hover:text-indigo-900 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+              <div class="mt-1 truncate text-xs text-slate-500" title="{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</div>
+              <div class="mt-1 truncate text-xs text-slate-400" title="{{ row.vote_type }} · {{ row.rule }}">{{ row.vote_type }} · {{ row.rule }}</div>
             </td>
             <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ '{:,}'.format(row.votes) if row.votes is not none else '—' }}</td>
             <td class="px-4 py-4 text-right tabular-nums font-medium text-slate-800">
@@ -133,7 +140,7 @@
     <div class="divide-y divide-slate-200 md:hidden">
       {% for row in rows %}
       {% set analysis = row.analysis %}
-      <article data-pabustats-mobile-row data-search="{{ (row.unit ~ ' ' ~ row.instance ~ ' ' ~ row.country ~ ' ' ~ row.subunit ~ ' ' ~ row.filename ~ ' ' ~ row.vote_type ~ ' ' ~ row.rule)|lower }}" class="p-4">
+      <article data-pabustats-mobile-row data-search="{{ (row.unit ~ ' ' ~ row.instance ~ ' ' ~ row.country ~ ' ' ~ row.subunit ~ ' ' ~ row.filename ~ ' ' ~ row.vote_type ~ ' ' ~ row.rule)|lower }}" class="p-4{% if loop.index0 >= 20 %} hidden{% endif %}">
         <a href="{{ url_for('main.preview_file', filename=row.filename) }}" class="font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
         <p class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %} · {{ row.vote_type }} · {{ row.rule }}</p>
         <dl class="pabustats-mobile-metrics mt-4 text-sm">
@@ -152,8 +159,12 @@
       <p id="pabustats-mobile-no-results" class="hidden px-5 py-10 text-center text-sm text-slate-500">No datasets match this search.</p>
     </div>
 
-    <div class="border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs leading-5 text-slate-500">
-      Click a column heading to sort the table; click it again to reverse the order.
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs leading-5 text-slate-500">
+      <span>Click a column heading to sort the table; click it again to reverse the order.</span>
+      {% if rows|length > 20 %}
+      <button type="button" id="pabustats-recorded-expand" data-total="{{ rows|length }}" class="whitespace-nowrap font-semibold text-indigo-700 hover:underline">Show all {{ rows|length }} datasets</button>
+      {% endif %}
+    </div>
     </div>
   </section>
 
@@ -183,9 +194,9 @@
           {% for row in sensitivity_rows %}
           {% set analysis = row.analysis %}
           <tr data-sort-row="sensitivity" data-sort-dataset="{{ (row.unit ~ ' ' ~ row.instance)|lower }}" data-sort-alternative="{{ analysis.comparison_selected|lower }}" data-sort-similarity="{{ analysis.winner_jaccard or 0 }}" data-sort-churn="{{ analysis.official_winner_churn or 0 }}" data-sort-budget_changed="{{ (analysis.removed_budget_share or 0) + (analysis.added_budget_share or 0) }}" data-sort-representation_change="{{ analysis.representation_rate_change or 0 }}" data-sort-voter_change="{{ (analysis.voters_gaining_representation or 0) - (analysis.voters_losing_representation or 0) }}" data-sort-choices_change="{{ analysis.mean_funded_choices_change or 0 }}" class="hover:bg-slate-50/70">
-            <td class="min-w-56 px-4 py-4">
-              <a href="{{ url_for('main.preview_file', filename=row.filename) }}?tab=comparison" class="font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
-              <div class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</div>
+            <td class="pabustats-dataset-cell px-4 py-4">
+              <a href="{{ url_for('main.preview_file', filename=row.filename) }}?tab=comparison" title="{{ row.unit }} · {{ row.instance }}" class="block truncate font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+              <div class="mt-1 truncate text-xs text-slate-500" title="{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</div>
             </td>
             <td class="px-4 py-4 text-xs font-semibold text-slate-700">{{ analysis.comparison_selected }}</td>
             <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%.1f%%'|format(analysis.winner_jaccard * 100) if analysis.winner_jaccard is not none else '—' }}</td>
@@ -240,8 +251,6 @@
 <script>
   (() => {
     const input = document.getElementById('pabustats-search');
-    const rows = Array.from(document.querySelectorAll('[data-pabustats-row]'));
-    const mobileRows = Array.from(document.querySelectorAll('[data-pabustats-mobile-row]'));
     const count = document.getElementById('pabustats-visible-count');
     const empty = document.getElementById('pabustats-no-results');
     const mobileEmpty = document.getElementById('pabustats-mobile-no-results');
@@ -280,6 +289,16 @@
     window.addEventListener('resize', hideHelp);
     document.addEventListener('scroll', hideHelp, true);
 
+    const recordedToggle = document.getElementById('pabustats-recorded-toggle');
+    const recordedBody = document.getElementById('pabustats-recorded-body');
+    if (recordedToggle && recordedBody) {
+      recordedToggle.addEventListener('click', () => {
+        const expanded = recordedToggle.getAttribute('aria-expanded') !== 'false';
+        recordedToggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+        recordedBody.classList.toggle('hidden', expanded);
+      });
+    }
+
     const sortState = {};
     document.querySelectorAll('[data-sort-table]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -315,28 +334,51 @@
           }
           sortButton.closest('th')?.setAttribute('aria-sort', active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none');
         });
+
+        if (tableName === 'recorded') applyVisibility();
       });
     });
 
-    if (!input) return;
+    const RECORDED_LIMIT = 20;
+    const expandButton = document.getElementById('pabustats-recorded-expand');
+    let recordedExpanded = false;
     const normalize = (value) => String(value || '').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    input.addEventListener('input', () => {
-      const terms = normalize(input.value).trim().split(/\s+/).filter(Boolean);
+
+    function applyVisibility() {
+      const terms = input ? normalize(input.value).trim().split(/\s+/).filter(Boolean) : [];
+      const searching = terms.length > 0;
       let visible = 0;
-      rows.forEach((row) => {
+      Array.from(document.querySelectorAll('[data-pabustats-row]')).forEach((row, index) => {
         const haystack = normalize(row.dataset.search);
-        const show = terms.every((term) => haystack.includes(term));
+        const matches = terms.every((term) => haystack.includes(term));
+        const withinLimit = recordedExpanded || searching || index < RECORDED_LIMIT;
+        const show = matches && withinLimit;
         row.classList.toggle('hidden', !show);
         if (show) visible += 1;
       });
-      mobileRows.forEach((row) => {
+      Array.from(document.querySelectorAll('[data-pabustats-mobile-row]')).forEach((row, index) => {
         const haystack = normalize(row.dataset.search);
-        row.classList.toggle('hidden', !terms.every((term) => haystack.includes(term)));
+        const matches = terms.every((term) => haystack.includes(term));
+        const withinLimit = recordedExpanded || searching || index < RECORDED_LIMIT;
+        row.classList.toggle('hidden', !(matches && withinLimit));
       });
       if (count) count.textContent = visible.toLocaleString('en');
       if (empty) empty.classList.toggle('hidden', visible !== 0);
       if (mobileEmpty) mobileEmpty.classList.toggle('hidden', visible !== 0);
-    });
+    }
+
+    if (expandButton) {
+      expandButton.addEventListener('click', () => {
+        recordedExpanded = !recordedExpanded;
+        const total = expandButton.dataset.total;
+        expandButton.textContent = recordedExpanded ? 'Show top 20 datasets' : `Show all ${total} datasets`;
+        applyVisibility();
+      });
+    }
+
+    if (input) {
+      input.addEventListener('input', applyVisibility);
+    }
   })();
 </script>
 {% endblock %}

@@ -173,6 +173,17 @@ supported ballot type is approval voting. Exclusion categories may overlap.
 The stored `0 / 1 / 2 / 3+` funded-choice counts power the per-dataset
 representation distribution.
 
+An official winner is any project with a non-zero `selected` value (`selected
+!= 0`), matching the checker's `verify_poznan_selected`, which treats `1`, `2`,
+and `3` alike as selected. This matches the winner set used everywhere else in
+the app (Preview's "Budget used" line, and the Rule sensitivity table's
+removed/added budget shares), so comparisons stay consistent. Budget
+utilisation sums the full cost of every winner and is capped at 100%: values
+like `selected=2` or `3` can mark projects funded partially or entirely from
+outside the regular budget envelope (e.g. the 80% rule, additional reserve
+funds, or an unrelated top-up), so the recorded spend can legitimately exceed
+the declared `budget` meta field.
+
 The landing page also reports cross-dataset aggregates read from the analysis
 table: total voter records, voter-weighted representation, and unweighted means
 of budget utilisation and captured approval share.

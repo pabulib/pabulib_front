@@ -27,7 +27,14 @@ from typing import Any, Dict, List
 from sqlalchemy.exc import OperationalError
 
 from app.db import Base, engine, ensure_runtime_schema, get_session
-from app.models import PBCategory, PBBeneficiary, PBComment, PBFile, RefreshState
+from app.models import (
+    PabustatsAnalysis,
+    PBBeneficiary,
+    PBCategory,
+    PBComment,
+    PBFile,
+    RefreshState,
+)
 from app.services import export_service
 from app.services.pb_service import (
     backfill_pbfile_derived_fields,
@@ -410,6 +417,13 @@ def refresh(full: bool = False) -> Dict[str, Any]:
             s.query(PBBeneficiary).filter(PBBeneficiary.file_id == mf.id).update(
                 {PBBeneficiary.is_active: False}, synchronize_session=False
             )
+            # Pabustats has no is_active flag (it's a pure derived cache keyed by
+            # the unique file_name), so drop the stale row outright instead of
+            # deactivating it. A fresh row is recomputed automatically below if
+            # a file with the same name reappears as current.
+            s.query(PabustatsAnalysis).filter(
+                PabustatsAnalysis.file_name == mf.file_name
+            ).delete(synchronize_session=False)
 
     save_refresh_timestamp("pb", now)
 

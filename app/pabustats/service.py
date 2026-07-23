@@ -15,7 +15,7 @@ from ..models import PabustatsAnalysis, PBFile
 from ..utils.load_pb_file import parse_pb_lines
 
 
-ANALYSIS_SCHEMA_VERSION = 3
+ANALYSIS_SCHEMA_VERSION = 6
 
 
 def get_or_compute_recorded_analysis(
@@ -125,14 +125,14 @@ def _compute_recorded_analysis(file: PBFile) -> dict[str, Any]:
     if not selected_ids:
         return _unavailable(common, "No recorded selected projects were found.")
 
-    selected_costs = []
+    project_costs: dict[str, float] = {}
     missing_costs = []
     for project_id in selected_ids:
         cost = _nonnegative_number(projects.get(project_id, {}).get("cost"))
         if cost is None:
             missing_costs.append(project_id)
         else:
-            selected_costs.append(cost)
+            project_costs[project_id] = cost
     if missing_costs:
         return _unavailable(
             common,
@@ -156,7 +156,17 @@ def _compute_recorded_analysis(file: PBFile) -> dict[str, Any]:
 
     represented = sum(value > 0 for value in approved_winner_counts)
     analysed_voters = len(approved_winner_counts)
-    selected_cost = int(round(sum(selected_costs)))
+    selected_cost = int(round(sum(project_costs.values())))
+    # Matches the winner set and cost basis used elsewhere (Preview's "Budget
+    # used" line, and the Rule sensitivity table's removed/added budget
+    # shares): every non-zero `selected` value is an official winner and its
+    # full cost counts. Some winners (e.g. `selected=2`) are funded partially
+    # or entirely from outside the regular budget envelope (extra reserve
+    # funds, the 80% rule, an unrelated top-up), so the recorded `budget`
+    # meta field can legitimately be smaller than the total spend. "Budget
+    # used" is a share of the available budget, so it is capped at 100%
+    # rather than reporting a number above the whole.
+    budget_utilisation = min(selected_cost / budget, 1.0)
     distribution: dict[str, int] = {"0": 0, "1": 0, "2": 0, "3+": 0}
     for value in approved_winner_counts:
         key = str(value) if value < 3 else "3+"
@@ -175,7 +185,7 @@ def _compute_recorded_analysis(file: PBFile) -> dict[str, Any]:
             "budget": int(round(budget)),
             "selected_projects": len(selected_ids),
             "selected_cost": selected_cost,
-            "budget_utilisation": selected_cost / budget,
+            "budget_utilisation": budget_utilisation,
             "analysed_voters": analysed_voters,
             "represented_voters": represented,
             "unrepresented_voters": analysed_voters - represented,
