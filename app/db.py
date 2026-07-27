@@ -150,6 +150,68 @@ def get_runtime_schema_statements() -> list[str]:
                 "CREATE UNIQUE INDEX ix_pabustats_analyses_file_name ON pabustats_analyses (file_name)"
             )
 
+    if "pb_rule_comparisons" in table_names:
+        comparison_cache_columns = {
+            col["name"] for col in inspector.get_columns("pb_rule_comparisons")
+        }
+        comparison_cache_indexes = {
+            idx["name"] for idx in inspector.get_indexes("pb_rule_comparisons")
+        }
+        if "engine_version" not in comparison_cache_columns:
+            statements.append(
+                "ALTER TABLE pb_rule_comparisons ADD COLUMN engine_version VARCHAR(32) NULL AFTER alternative_rule"
+            )
+        comparison_summary_columns = [
+            ("comparison_selected", "VARCHAR(64)"),
+            ("winner_jaccard", "FLOAT"),
+            ("official_winner_churn", "FLOAT"),
+            ("removed_budget_share", "FLOAT"),
+            ("added_budget_share", "FLOAT"),
+            ("alternative_representation_rate", "FLOAT"),
+            ("representation_rate_change", "FLOAT"),
+            ("voters_gaining_representation", "INTEGER"),
+            ("voters_losing_representation", "INTEGER"),
+            ("mean_funded_choices_change", "FLOAT"),
+        ]
+        comparison_summary_schema_changed = False
+        for column_name, column_type in comparison_summary_columns:
+            if column_name not in comparison_cache_columns:
+                comparison_summary_schema_changed = True
+                statements.append(
+                    f"ALTER TABLE pb_rule_comparisons ADD COLUMN {column_name} {column_type} NULL"
+                )
+        if comparison_summary_schema_changed:
+            statements.append(
+                """
+                UPDATE pb_rule_comparisons
+                SET
+                    comparison_selected = COALESCE(
+                        JSON_UNQUOTE(JSON_EXTRACT(data, '$.comparison_details.comparison_selected')),
+                        alternative_rule
+                    ),
+                    winner_jaccard = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.winner_jaccard')) AS DOUBLE),
+                    official_winner_churn = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.official_winner_churn')) AS DOUBLE),
+                    removed_budget_share = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.removed_budget_share')) AS DOUBLE),
+                    added_budget_share = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.added_budget_share')) AS DOUBLE),
+                    alternative_representation_rate = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.alternative_representation_rate')) AS DOUBLE),
+                    representation_rate_change = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.representation_rate_change')) AS DOUBLE),
+                    voters_gaining_representation = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.voters_gaining_representation')) AS SIGNED),
+                    voters_losing_representation = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.voters_losing_representation')) AS SIGNED),
+                    mean_funded_choices_change = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.mean_funded_choices_change')) AS DOUBLE)
+                WHERE JSON_VALID(data) = 1
+                  AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.ok')) = 'true'
+                """
+            )
+        if (
+            "ix_pb_rule_comparisons_rule_engine_churn"
+            not in comparison_cache_indexes
+        ):
+            statements.append(
+                "CREATE INDEX ix_pb_rule_comparisons_rule_engine_churn "
+                "ON pb_rule_comparisons "
+                "(alternative_rule, engine_version, official_winner_churn)"
+            )
+
     # Temporary April 2026 migration: rename target -> beneficiaries in DB schema.
     if "has_target" in columns and "has_beneficiaries" not in columns:
         statements.append(

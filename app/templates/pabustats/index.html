@@ -35,8 +35,18 @@
     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Pabustats</h1>
     <p class="mt-2 max-w-3xl text-base leading-6 text-slate-600">Explore how official participatory budgeting outcomes represent voters, use available budgets, and compare with alternative allocation rules.</p>
     <p class="mt-3 text-xs text-slate-500"><strong class="font-semibold text-slate-700">{{ snapshot.analysed_files }} of {{ snapshot.total_files }}</strong> current datasets can currently be analysed. Pabustats supports approval ballots with recorded winners.</p>
+    <div class="mt-4 max-w-4xl rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
+      <strong class="font-bold">Beta version.</strong>
+      Pabustats is still being tested and its results may contain errors. Recorded-outcome indicators are calculated directly from each dataset's votes, project costs, budget, and <code class="rounded bg-amber-100 px-1 py-0.5 text-xs">selected</code> values. Alternative allocations are computed with the maintained <a href="https://comsoc-community.github.io/pabutools/" target="_blank" rel="noopener" class="font-semibold underline hover:text-amber-800">Pabutools</a> rule engine, and Pabulib then derives the comparison indicators shown here. If you find an error or an unexpected result, please <a href="{{ url_for('main.contact_page') }}" class="font-semibold underline hover:text-amber-800">let us know</a>.
+    </div>
   </header>
 
+  <nav class="mb-6 flex gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1" aria-label="Pabustats sections">
+    <a href="{{ url_for('pabustats.index', tab='recorded') }}" class="rounded-lg px-4 py-2 text-sm font-semibold {{ 'bg-white text-indigo-700 shadow-sm' if active_tab == 'recorded' else 'text-slate-600 hover:text-slate-900' }}" aria-current="{{ 'page' if active_tab == 'recorded' else 'false' }}">Recorded outcomes</a>
+    <a href="{{ url_for('pabustats.index', tab='sensitivity', rule=selected_rule) }}" class="rounded-lg px-4 py-2 text-sm font-semibold {{ 'bg-white text-indigo-700 shadow-sm' if active_tab == 'sensitivity' else 'text-slate-600 hover:text-slate-900' }}" aria-current="{{ 'page' if active_tab == 'sensitivity' else 'false' }}">Rule sensitivity</a>
+  </nav>
+
+  {% if active_tab == 'recorded' %}
   {% if snapshot.analysed_files %}
   <section class="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
     <h2 class="text-sm font-bold text-slate-900">Across analysed datasets</h2>
@@ -167,21 +177,63 @@
     </div>
     </div>
   </section>
+  {% endif %}
 
+  {% if active_tab == 'sensitivity' %}
   <section class="mb-10 min-w-0 max-w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
     <div class="border-b border-slate-200 p-5 sm:p-6">
       <p class="text-xs font-bold uppercase tracking-wide text-indigo-700">Rule sensitivity</p>
-      <h2 class="mt-1 text-2xl font-bold text-slate-900">Recorded outcome vs MES/Add1 comparison</h2>
-      <p class="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
-        The alternative is <code>equalshares/add1-comparison</code>: MES with Add1 followed by its existing comparison step against greedy. Positive representation changes favour the alternative outcome.
-      </p>
+      <div class="mt-1 flex min-w-0 flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-2xl font-bold text-slate-900">Recorded outcome vs {{ selected_rule_details.label }}</h2>
+          <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">{{ selected_rule_details.description }} Positive representation changes favour the alternative outcome.</p>
+          <p class="mt-3 text-sm font-medium text-slate-700">
+            Showing {{ sensitivity_displayed }}{% if sensitivity_cached_total > sensitivity_displayed %} of {{ sensitivity_cached_total }}{% endif %} cached comparisons from {{ sensitivity_eligible_total }} eligible datasets.
+          </p>
+          {% if selected_rule_details.availability|default('available') == 'development' %}
+          <p class="mt-1 text-xs leading-5 text-red-600">Development in progress — this rule is not fully implemented yet.</p>
+          {% elif sensitivity_cached_total < sensitivity_eligible_total %}
+          <p class="mt-1 max-w-3xl text-xs leading-5 text-red-600">Cannot see the dataset you are interested in? Comparisons are loaded from cache, so a dataset appears here only after its result has been calculated. Select a dataset below to calculate it now.</p>
+          {% endif %}
+        </div>
+        <form method="get" class="flex w-full min-w-0 shrink-0 flex-col gap-3 lg:w-80">
+          <input type="hidden" name="tab" value="sensitivity" />
+          <label for="pabustats-rule" class="text-xs font-semibold text-slate-600">Alternative rule
+            <select id="pabustats-rule" name="rule" onchange="this.form.submit()" class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100">
+              {% for rule in rule_catalog %}
+              <option value="{{ rule.id }}" {{ 'selected' if rule.id == selected_rule else '' }}>{{ rule.label }}{% if rule.availability == 'development' %} — development in progress{% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label for="pabustats-recorded-rule" class="text-xs font-semibold text-slate-600">Recorded rule
+            <select id="pabustats-recorded-rule" name="recorded_rule" onchange="this.form.submit()" class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100">
+              <option value="">All recorded rules</option>
+              {% for rule in recorded_rule_options %}
+              <option value="{{ rule }}" {{ 'selected' if rule == selected_recorded_rule else '' }}>{{ rule }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <a href="{{ url_for('pabustats.export_rule_sensitivity_csv', rule=selected_rule, recorded_rule=selected_recorded_rule) }}" class="text-right text-xs font-semibold text-indigo-700 hover:underline">Download this comparison as CSV</a>
+        </form>
+      </div>
+      <form id="pabustats-compute-form" class="mt-5 grid min-w-0 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div class="relative min-w-0">
+          <label for="pabustats-compute-file" class="text-xs font-semibold text-slate-600">Calculate {{ selected_rule_details.label }} for a dataset</label>
+          <input id="pabustats-compute-file" name="filename" placeholder="Start typing a city, year, or filename…" autocomplete="off" aria-autocomplete="list" aria-controls="pabustats-compute-results" aria-expanded="false" class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+          <input id="pabustats-compute-selected" type="hidden" />
+          <div id="pabustats-compute-results" role="listbox" class="absolute left-0 right-0 top-full z-40 mt-1 hidden max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-xl"></div>
+        </div>
+        <button id="pabustats-compute-submit" type="submit" class="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800 disabled:cursor-wait disabled:opacity-60">Calculate</button>
+        <p id="pabustats-compute-status" role="status" class="hidden text-xs sm:col-span-2"></p>
+      </form>
     </div>
     <div class="hidden overflow-x-auto md:block">
       <table class="w-max min-w-full divide-y divide-slate-200 text-sm">
         <thead class="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
           <tr>
             <th class="px-4 py-3">{{ sortable_header('Dataset', 'dataset', 'Place and edition being compared. Open it to inspect the full Rule Comparison.', 'sensitivity') }}</th>
-            <th class="px-4 py-3">{{ sortable_header('Final alternative', 'alternative', 'Alternative outcome selected by the existing MES/Add1 comparison procedure.', 'sensitivity') }}</th>
+            <th class="px-4 py-3">{{ sortable_header('Recorded rule', 'recorded_rule', 'Allocation rule declared in the source dataset. This is the official outcome being compared.', 'sensitivity') }}</th>
+            <th class="px-4 py-3">{{ sortable_header('Alternative outcome', 'alternative', 'The allocation rule used to compute the alternative winner set.', 'sensitivity') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Winner similarity', 'similarity', 'Jaccard similarity between the official and alternative sets of winning projects: intersection divided by union.', 'sensitivity') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Official winners replaced', 'churn', 'Share of official winning projects that are absent from the alternative outcome.', 'sensitivity') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Budget removed / added', 'budget_changed', 'Cost of projects removed from and added to the outcome, each divided by the dataset budget. Sorting uses their combined share.', 'sensitivity') }}</th>
@@ -193,11 +245,12 @@
         <tbody class="divide-y divide-slate-100">
           {% for row in sensitivity_rows %}
           {% set analysis = row.analysis %}
-          <tr data-sort-row="sensitivity" data-sort-dataset="{{ (row.unit ~ ' ' ~ row.instance)|lower }}" data-sort-alternative="{{ analysis.comparison_selected|lower }}" data-sort-similarity="{{ analysis.winner_jaccard or 0 }}" data-sort-churn="{{ analysis.official_winner_churn or 0 }}" data-sort-budget_changed="{{ (analysis.removed_budget_share or 0) + (analysis.added_budget_share or 0) }}" data-sort-representation_change="{{ analysis.representation_rate_change or 0 }}" data-sort-voter_change="{{ (analysis.voters_gaining_representation or 0) - (analysis.voters_losing_representation or 0) }}" data-sort-choices_change="{{ analysis.mean_funded_choices_change or 0 }}" class="hover:bg-slate-50/70">
+          <tr data-sort-row="sensitivity" data-sort-dataset="{{ (row.unit ~ ' ' ~ row.instance)|lower }}" data-sort-recorded_rule="{{ row.rule|lower }}" data-sort-alternative="{{ analysis.comparison_selected|lower }}" data-sort-similarity="{{ analysis.winner_jaccard or 0 }}" data-sort-churn="{{ analysis.official_winner_churn or 0 }}" data-sort-budget_changed="{{ (analysis.removed_budget_share or 0) + (analysis.added_budget_share or 0) }}" data-sort-representation_change="{{ analysis.representation_rate_change or 0 }}" data-sort-voter_change="{{ (analysis.voters_gaining_representation or 0) - (analysis.voters_losing_representation or 0) }}" data-sort-choices_change="{{ analysis.mean_funded_choices_change or 0 }}" class="hover:bg-slate-50/70">
             <td class="pabustats-dataset-cell px-4 py-4">
-              <a href="{{ url_for('main.preview_file', filename=row.filename) }}?tab=comparison" title="{{ row.unit }} · {{ row.instance }}" class="block truncate font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+              <a href="{{ url_for('main.preview_file', filename=row.filename, rule=selected_rule) }}#comparison" title="{{ row.unit }} · {{ row.instance }}" class="block truncate font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
               <div class="mt-1 truncate text-xs text-slate-500" title="{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</div>
             </td>
+            <td class="px-4 py-4 text-xs font-semibold text-slate-700">{{ row.rule }}</td>
             <td class="px-4 py-4 text-xs font-semibold text-slate-700">{{ analysis.comparison_selected }}</td>
             <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%.1f%%'|format(analysis.winner_jaccard * 100) if analysis.winner_jaccard is not none else '—' }}</td>
             <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%.1f%%'|format(analysis.official_winner_churn * 100) if analysis.official_winner_churn is not none else '—' }}</td>
@@ -207,7 +260,7 @@
             <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%+.2f'|format(analysis.mean_funded_choices_change) if analysis.mean_funded_choices_change is not none else '—' }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="8" class="px-5 py-10 text-center text-slate-500">Rule-sensitivity results will appear after the next Pabustats database refresh.</td></tr>
+          <tr><td colspan="9" class="px-5 py-10 text-center text-slate-500">Rule-sensitivity results will appear after the next Pabustats database refresh.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -217,9 +270,10 @@
       {% for row in sensitivity_rows %}
       {% set analysis = row.analysis %}
       <article class="p-4">
-        <a href="{{ url_for('main.preview_file', filename=row.filename) }}?tab=comparison" class="font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
+        <a href="{{ url_for('main.preview_file', filename=row.filename, rule=selected_rule) }}#comparison" class="font-semibold text-indigo-700 hover:underline">{{ row.unit }} · {{ row.instance }}</a>
         <p class="mt-1 text-xs text-slate-500">{{ row.country }}{% if row.subunit %} · {{ row.subunit }}{% endif %}</p>
         <dl class="pabustats-mobile-metrics mt-4 text-sm">
+          <div><dt class="text-xs text-slate-500">Recorded rule</dt><dd class="mt-0.5 break-words font-medium">{{ row.rule }}</dd></div>
           <div class="col-span-2"><dt class="text-xs text-slate-500">Final alternative</dt><dd class="mt-0.5 break-words font-medium">{{ analysis.comparison_selected }}</dd></div>
           <div><dt class="text-xs text-slate-500">Winner similarity</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.winner_jaccard * 100) if analysis.winner_jaccard is not none else '—' }}</dd></div>
           <div><dt class="text-xs text-slate-500">Official winners replaced</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.official_winner_churn * 100) if analysis.official_winner_churn is not none else '—' }}</dd></div>
@@ -237,6 +291,7 @@
       Open a dataset for the detailed Rule Comparison.
     </div>
   </section>
+  {% endif %}
 
   <aside class="mb-8 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">
     <strong class="font-semibold text-slate-800">Coverage and methodology.</strong>
@@ -304,7 +359,7 @@
       button.addEventListener('click', () => {
         const tableName = button.dataset.sortTable;
         const key = button.dataset.sortKey;
-        const stringValue = key === 'dataset' || key === 'alternative';
+        const stringValue = key === 'dataset' || key === 'recorded_rule' || key === 'alternative';
         const previous = sortState[tableName];
         const direction = previous && previous.key === key
           ? (previous.direction === 'asc' ? 'desc' : 'asc')
@@ -343,6 +398,127 @@
     const expandButton = document.getElementById('pabustats-recorded-expand');
     let recordedExpanded = false;
     const normalize = (value) => String(value || '').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    const computeForm = document.getElementById('pabustats-compute-form');
+    const computeInput = document.getElementById('pabustats-compute-file');
+    const computeSelected = document.getElementById('pabustats-compute-selected');
+    const computeResults = document.getElementById('pabustats-compute-results');
+    const computeSubmit = document.getElementById('pabustats-compute-submit');
+    const computeStatus = document.getElementById('pabustats-compute-status');
+    const computeCandidates = {{ comparison_candidates|tojson }};
+    let activeCandidate = -1;
+    let visibleCandidates = [];
+    const escapeHtml = (value) => String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+    const closeCandidates = () => {
+      computeResults?.classList.add('hidden');
+      computeInput?.setAttribute('aria-expanded', 'false');
+      activeCandidate = -1;
+    };
+    const chooseCandidate = (candidate) => {
+      if (!computeInput || !computeSelected) return;
+      computeInput.value = candidate.label;
+      computeSelected.value = candidate.filename;
+      closeCandidates();
+    };
+    const renderCandidates = () => {
+      if (!computeInput || !computeResults || !computeSelected) return;
+      computeSelected.value = '';
+      const terms = normalize(computeInput.value).trim().split(/\s+/).filter(Boolean);
+      if (!terms.length) {
+        closeCandidates();
+        return;
+      }
+      visibleCandidates = computeCandidates.filter((candidate) => {
+        const haystack = normalize(`${candidate.label} ${candidate.filename}`);
+        return terms.every((term) => haystack.includes(term));
+      }).slice(0, 8);
+      activeCandidate = -1;
+      if (!visibleCandidates.length) {
+        computeResults.innerHTML = '<p class="px-3 py-2 text-xs text-slate-500">No matching datasets.</p>';
+      } else {
+        computeResults.innerHTML = visibleCandidates.map((candidate, index) => `
+          <button type="button" role="option" data-compute-candidate="${index}" class="block w-full rounded-md px-3 py-2 text-left hover:bg-indigo-50 focus:bg-indigo-50 focus:outline-none">
+            <span class="block text-sm font-semibold text-slate-800">${escapeHtml(candidate.label)}</span>
+            <span class="mt-0.5 block truncate text-xs text-slate-500">${escapeHtml(candidate.filename)}</span>
+          </button>
+        `).join('');
+      }
+      computeResults.classList.remove('hidden');
+      computeInput.setAttribute('aria-expanded', 'true');
+    };
+    computeInput?.addEventListener('input', renderCandidates);
+    computeResults?.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-compute-candidate]');
+      if (button) chooseCandidate(visibleCandidates[Number(button.dataset.computeCandidate)]);
+    });
+    computeInput?.addEventListener('keydown', (event) => {
+      if (!visibleCandidates.length || computeResults?.classList.contains('hidden')) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const direction = event.key === 'ArrowDown' ? 1 : -1;
+        activeCandidate = (activeCandidate + direction + visibleCandidates.length) % visibleCandidates.length;
+        computeResults.querySelectorAll('[data-compute-candidate]').forEach((button, index) => {
+          button.classList.toggle('bg-indigo-50', index === activeCandidate);
+        });
+      } else if (event.key === 'Enter' && activeCandidate >= 0) {
+        event.preventDefault();
+        chooseCandidate(visibleCandidates[activeCandidate]);
+      } else if (event.key === 'Escape') {
+        closeCandidates();
+      }
+    });
+    computeForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      let filename = computeSelected?.value || '';
+      if (!filename && computeInput) {
+        const typed = computeInput.value.trim();
+        filename = computeCandidates.find((candidate) => candidate.filename === typed)?.filename || '';
+      }
+      if (!filename) {
+        renderCandidates();
+        return;
+      }
+      closeCandidates();
+      if (computeSubmit) {
+        computeSubmit.disabled = true;
+        computeSubmit.textContent = 'Calculating…';
+      }
+      if (computeStatus) {
+        computeStatus.textContent = 'Running {{ selected_rule_details.label }} for the selected dataset. This may take some time.';
+        computeStatus.className = 'text-xs text-slate-600 sm:col-span-2';
+      }
+      try {
+        const endpoint = '{{ url_for('main.preview_rule_comparison', filename='__FILE__') }}'.replace('__FILE__', encodeURIComponent(filename));
+        const response = await fetch(`${endpoint}?rule={{ selected_rule|urlencode }}`, { method: 'POST' });
+        const payload = await response.json();
+        if (!response.ok || !payload.ok || !payload.supported) {
+          throw new Error(payload.message || 'The comparison could not be calculated.');
+        }
+        if (computeStatus) {
+          computeStatus.textContent = 'Calculation complete. Updating the table…';
+          computeStatus.className = 'text-xs font-medium text-emerald-700 sm:col-span-2';
+        }
+        window.location.reload();
+      } catch (error) {
+        if (computeStatus) {
+          computeStatus.textContent = error.message || 'The comparison could not be calculated.';
+          computeStatus.className = 'text-xs font-medium text-red-600 sm:col-span-2';
+        }
+        if (computeSubmit) {
+          computeSubmit.disabled = false;
+          computeSubmit.textContent = 'Try again';
+        }
+      }
+    });
+    document.addEventListener('click', (event) => {
+      if (computeForm && !computeForm.contains(event.target)) closeCandidates();
+    });
 
     function applyVisibility() {
       const terms = input ? normalize(input.value).trim().split(/\s+/).filter(Boolean) : [];

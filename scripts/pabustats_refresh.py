@@ -19,7 +19,10 @@ from app.pabustats.service import (
     get_or_compute_recorded_analysis,
     store_rule_sensitivity,
 )
-from app.services.rule_comparison_service import get_or_compute_rule_comparison
+from app.services.rule_comparison_service import (
+    RULE_CATALOG,
+    get_or_compute_rule_comparison,
+)
 
 
 def _arguments() -> argparse.Namespace:
@@ -27,6 +30,16 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--force", action="store_true", help="Recompute current caches.")
     parser.add_argument("--limit", type=int, default=None, help="Process at most N files.")
     parser.add_argument("--file", dest="filename", help="Process one exact filename.")
+    parser.add_argument(
+        "--rule",
+        choices=sorted(RULE_CATALOG),
+        help="Compute only one alternative rule instead of the full catalog.",
+    )
+    parser.add_argument(
+        "--recorded-only",
+        action="store_true",
+        help="Refresh official recorded-outcome metrics without running alternative rules.",
+    )
     return parser.parse_args()
 
 
@@ -35,6 +48,8 @@ def refresh_analyses(
     force: bool = False,
     limit: int | None = None,
     filename: str | None = None,
+    rule: str | None = None,
+    include_rules: bool = True,
     verbose: bool = True,
 ) -> Counter[str]:
     ensure_runtime_schema()
@@ -64,23 +79,29 @@ def refresh_analyses(
             result = get_or_compute_recorded_analysis(file, session, force=force)
             status = str(result.get("status") or "error")
             counts[status] += 1
-            if status == "ready":
-                try:
-                    comparison = get_or_compute_rule_comparison(
-                        file_id=file.id,
-                        filename=file.file_name,
-                        file_path=Path(file.path),
-                        file_mtime=file.file_mtime,
-                        session=session,
-                    )
-                except Exception as exc:
-                    comparison = {
-                        "ok": False,
-                        "alternative_rule": "equalshares/add1-comparison",
-                        "message": f"Rule comparison failed: {exc}",
-                    }
-                comparison_result = store_rule_sensitivity(file, session, comparison)
-                comparison_counts[str(comparison_result.get("status") or "error")] += 1
+            if status == "ready" and include_rules:
+                rule_ids = [rule] if rule else list(RULE_CATALOG)
+                for rule_id in rule_ids:
+                    try:
+                        comparison = get_or_compute_rule_comparison(
+                            file_id=file.id,
+                            filename=file.file_name,
+                            file_path=Path(file.path),
+                            file_mtime=file.file_mtime,
+                            session=session,
+                            alternative_rule=rule_id,
+                            force=force,
+                            allow_development=True,
+                            commit=False,
+                        )
+                        comparison_counts[
+                            "ready" if comparison.get("ok") else "unavailable"
+                        ] += 1
+                    except Exception:
+                        comparison_counts["error"] += 1
+                        continue
+                    if rule_id == "equalshares/add1-comparison":
+                        store_rule_sensitivity(file, session, comparison)
         if verbose:
             print(f"[{position}/{total}] {filename}: {status}", flush=True)
 
@@ -99,6 +120,8 @@ def main() -> None:
         force=args.force,
         limit=args.limit,
         filename=args.filename,
+        rule=args.rule,
+        include_rules=not args.recorded_only,
     )
 
 

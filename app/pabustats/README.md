@@ -42,14 +42,16 @@ models separate from the current Pabulib library.
 
 ## Current implementation
 
-The first working release is available at `/pabustats`. It includes:
+The current release is available at `/pabustats`. It includes:
 
 - a database-backed, versioned analysis cache in `pabustats_analyses`;
 - a batch refresh command that computes results outside public requests;
 - a compact cross-dataset summary;
 - a live, diacritic-insensitive dataset search;
 - sortable desktop tables and dedicated mobile cards;
-- links back to Preview and its detailed Rule Comparison;
+- separate Recorded outcomes and Rule sensitivity tabs;
+- a rule selector backed by the maintained `pabutools` package;
+- links back to Preview and its detailed, selectable Rule Comparison;
 - a CSV export of the recorded-outcome and rule-sensitivity metrics;
 - stored reasons explaining why a dataset cannot currently be analysed.
 
@@ -74,13 +76,18 @@ rules, or calculates statistics during a request.
 
 ### Rule-sensitivity metrics
 
-- official outcome versus `equalshares/add1-comparison`;
+- official outcome versus any cached rule from the supported catalog;
 - final alternative selected by the comparison procedure;
 - winner Jaccard similarity and official-winner churn;
 - removed and added budget shares;
 - change in representation;
 - voter records gaining or losing representation;
 - change in mean funded choices.
+
+The supported alternative catalog currently contains standard Greedy, Greedy
+by score per cost, Sequential Phragmén, score- and cost-utility MES, MES with
+Add1, MES with Greedy or Phragmén completion, and the existing MES/Add1
+popularity comparison.
 
 Every table column has an in-page definition. Columns can be sorted in either
 direction. On mobile, the same values are presented as readable cards rather
@@ -96,7 +103,7 @@ ranked together.
 - Start with approval ballots when a metric requires voter-level approvals.
 - Treat the winners recorded in the file as the official outcome; do not infer
   them from the `rule` metadata.
-- Keep the current Rule Comparison implementation and UI unchanged.
+- Use the same rule engine and cache for Preview and Pabustats.
 - Link Pabustats rows to `/preview/<filename>?tab=comparison` for detailed
   inspection.
 - Store unavailable states and their reasons, but omit ineligible datasets from
@@ -114,17 +121,22 @@ reconstruction are later features, not requirements for the first release.
 - `app/pabustats/service.py` owns metric computation and persistence, separated
   from routes and presentation.
 - Shared Pabulib parsing remains in `app/utils/`.
-- The existing preview comparison remains in
-  `app/services/rule_comparison_service.py` until a tested shared rule adapter
-  is ready.
+- `app/services/rule_comparison_service.py` is the shared, tested adapter used
+  by Preview and the Pabustats batch refresh.
 
-Computed results live in `pabustats_analyses` rather than adding many derived
-columns to `PBFile`. The cache identity includes:
+Recorded-outcome results live in `pabustats_analyses` rather than adding many
+derived columns to `PBFile`. Rule outcomes live in `pb_rule_comparisons`, one
+row per file and normalized rule configuration. This keeps the schema stable
+when a new rule is introduced. The cache identity includes:
 
 - file ID and a stable file fingerprint;
 - analysis schema version;
 - metric/rule configuration;
 - rule-engine version.
+
+The engine version is stored explicitly. Deployments add the nullable
+`engine_version` column through the existing runtime schema migration; older
+cache rows are ignored and repopulated by the refresh job.
 
 Frequently displayed metrics are stored as scalar columns, together with the
 analysis status, error/unavailability reason, file identity, and methodology
@@ -199,19 +211,27 @@ Use `--force` after a methodology change, `--limit N` while testing, or
 `--file <exact-filename>` for one dataset. Both successful results and explicit
 unavailability reasons are stored in the database.
 
-### Phase 2 — rule sensitivity (first slice completed)
+### Phase 2 — rule sensitivity (completed for the initial rule catalog)
 
-- reuse the maintained Rule Comparison calculation;
-- calculate the official outcome and MES/Add1 comparison outcome;
+- use maintained Pabutools 1.2.3 through a thin local adapter;
+- compare the recorded outcome with any supported alternative rule;
 - add overlap, churn, budget-change, and representation-change metrics;
-- store the results in the versioned analysis cache;
+- store full per-file results in the versioned database cache;
+- duplicate list-page metrics into typed columns so Pabustats can sort, filter,
+  count, and limit results in SQL without loading the cached JSON payloads;
 - leave pairwise voter preference and additional rule families for a later
   slice.
 
-The first Phase 2 slice stores official-vs-`equalshares/add1-comparison`
-sensitivity metrics: winner Jaccard similarity, official-winner churn, removed
-and added budget shares, alternative representation, voters gaining or losing
-representation, and the mean change in funded choices.
+Preview computes a selected alternative on demand. The Pabustats refresh
+precomputes the catalog and stores winner Jaccard similarity, official-winner
+churn, removed and added budget shares, alternative representation, voters
+gaining or losing representation, and the mean change in funded choices.
+The web list reads at most 100 lightweight summary rows; full JSON is reserved
+for a single dataset's Preview. Existing JSON-only cache rows are backfilled
+into the summary columns when the runtime schema migration adds those columns.
+
+Use `--rule <rule-id>` to refresh a single alternative while developing. The
+default refresh computes every supported alternative.
 
 ### Phase 3 — comparisons and research outputs
 

@@ -87,7 +87,11 @@ from .services.newsletter_service import (
     send_welcome_email as _send_welcome_email,
 )
 from .services.visualization_service import get_or_compute_visualization_data
-from .services.rule_comparison_service import get_or_compute_rule_comparison
+from .services.rule_comparison_service import (
+    get_or_compute_rule_comparison,
+    normalize_rule_id,
+    supported_rule_catalog,
+)
 from .utils.file_helpers import is_safe_filename as _is_safe_filename
 from .utils.filename_normalization import normalize_storage_filename
 from .utils.formatting import format_int as _format_int
@@ -3652,10 +3656,12 @@ def preview_file(filename: str):
         counts=counts,
         checker=checker_info,
         version_history=version_history,
+        rule_catalog=supported_rule_catalog(file_row.rule_raw),
     )
 
 
-@bp.route("/preview/<path:filename>/rule-comparison")
+@bp.route("/preview/<path:filename>/rule-comparison", methods=["GET", "POST"])
+@limiter.limit("3/hour", methods=["POST"])
 def preview_rule_comparison(filename: str):
     if not _is_safe_filename(filename):
         abort(400, description="Invalid filename")
@@ -3673,6 +3679,19 @@ def preview_rule_comparison(filename: str):
         if not pb_file:
             abort(404)
 
+        if normalize_rule_id(pb_file.rule_raw) == alternative_rule:
+            return jsonify(
+                {
+                    "ok": False,
+                    "supported": False,
+                    "same_rule": True,
+                    "message": (
+                        "Choose a different rule: the recorded outcome already "
+                        "uses this rule."
+                    ),
+                }
+            ), 400
+
         path = Path(pb_file.path)
         if not path.exists() or not path.is_file():
             abort(404)
@@ -3685,6 +3704,8 @@ def preview_rule_comparison(filename: str):
                 file_mtime=pb_file.file_mtime,
                 session=session,
                 alternative_rule=alternative_rule,
+                allow_development=request.method == "POST",
+                allow_compute=request.method == "POST",
             )
         except Exception as e:
             return jsonify(

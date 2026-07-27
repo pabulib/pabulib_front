@@ -15,7 +15,90 @@ from ..models import PBFile, PBRuleComparison
 from ..utils.load_pb_file import parse_pb_lines
 
 
-SUPPORTED_ALTERNATIVE_RULES = {"equalshares/add1-comparison"}
+RULE_ENGINE_VERSION = "pabutools-1.2.3-v2"
+
+COMPARISON_SUMMARY_FIELDS = (
+    "winner_jaccard",
+    "official_winner_churn",
+    "removed_budget_share",
+    "added_budget_share",
+    "alternative_representation_rate",
+    "representation_rate_change",
+    "voters_gaining_representation",
+    "voters_losing_representation",
+    "mean_funded_choices_change",
+)
+
+RULE_CATALOG: Dict[str, Dict[str, str]] = {
+    "greedy": {
+        "label": "Greedy",
+        "description": "Projects ordered by approval score, skipping projects that no longer fit.",
+        "family": "Greedy",
+        "availability": "available",
+    },
+    "greedy-cost-ratio": {
+        "label": "Greedy (score per cost)",
+        "description": "Greedy utilitarian welfare using approval score divided by project cost.",
+        "family": "Greedy",
+    },
+    "phragmen": {
+        "label": "Sequential Phragmén",
+        "description": "Sequential Phragmén for approval ballots.",
+        "family": "Phragmén",
+    },
+    "equalshares": {
+        "label": "MES (score utilities)",
+        "description": "Method of Equal Shares with one unit of satisfaction per approved project.",
+        "family": "MES",
+    },
+    "equalshares-cost": {
+        "label": "MES (cost utilities)",
+        "description": "Method of Equal Shares where satisfaction from an approved project equals its cost.",
+        "family": "MES",
+    },
+    "equalshares/add1": {
+        "label": "MES + Add1",
+        "description": "MES iterated with 1% increases of the virtual budget until the outcome is exhaustive or ceases to fit.",
+        "family": "MES",
+    },
+    "equalshares/greedy": {
+        "label": "MES + Greedy completion",
+        "description": "MES followed by the standard greedy rule until the outcome is exhaustive.",
+        "family": "MES",
+    },
+    "equalshares/phragmen": {
+        "label": "MES + Phragmén completion",
+        "description": "MES followed by Sequential Phragmén until the outcome is exhaustive.",
+        "family": "MES",
+    },
+    "equalshares/add1-comparison": {
+        "label": "MES + Add1 comparison",
+        "description": "MES with Add1, compared with Greedy by voter popularity.",
+        "family": "Hybrid",
+    },
+}
+
+SUPPORTED_ALTERNATIVE_RULES = set(RULE_CATALOG)
+
+
+def supported_rule_catalog(recorded_rule: str | None = None) -> List[Dict[str, Any]]:
+    recorded_rule_id = normalize_rule_id(recorded_rule)
+    return [
+        {
+            "id": rule_id,
+            "availability": details.get("availability", "available"),
+            "same_as_recorded": rule_id == recorded_rule_id,
+            **details,
+        }
+        for rule_id, details in RULE_CATALOG.items()
+    ]
+
+
+def normalize_rule_id(rule: str | None) -> str | None:
+    """Return a catalog id only when META.rule names that exact rule."""
+
+    normalized = str(rule or "").strip().lower()
+    return normalized if normalized in RULE_CATALOG else None
 
 
 def get_or_compute_rule_comparison(
@@ -25,6 +108,10 @@ def get_or_compute_rule_comparison(
     file_mtime: datetime,
     session: Session,
     alternative_rule: str = "equalshares/add1-comparison",
+    force: bool = False,
+    allow_development: bool = False,
+    allow_compute: bool = True,
+    commit: bool = True,
 ) -> Dict[str, Any]:
     alternative_rule = str(alternative_rule or "").strip().lower()
     if alternative_rule not in SUPPORTED_ALTERNATIVE_RULES:
@@ -40,9 +127,16 @@ def get_or_compute_rule_comparison(
         .filter_by(file_id=file_id, alternative_rule=alternative_rule)
         .first()
     )
-    if cached and cached.file_mtime == file_mtime:
+    if (
+        cached
+        and not force
+        and cached.file_mtime == file_mtime
+        and cached.engine_version == RULE_ENGINE_VERSION
+    ):
         cached_payload = json.loads(cached.data)
         if cached_payload.get("filename") == filename:
+            if _sync_comparison_summary(cached, cached_payload):
+                _persist_comparison_changes(session, commit=commit)
             return cached_payload
         # PBFile ids can be reassigned by a refresh. A cache entry must not
         # follow the numeric id to a different filename.
@@ -50,37 +144,101 @@ def get_or_compute_rule_comparison(
         session.flush()
         cached = None
 
-    stable_cached = _find_stable_cached_comparison(
-        session=session,
-        filename=filename,
-        file_mtime=file_mtime,
-        alternative_rule=alternative_rule,
-        current_file_id=file_id,
-    )
+    stable_cached = None
+    if not force:
+        stable_cached = _find_stable_cached_comparison(
+            session=session,
+            filename=filename,
+            file_mtime=file_mtime,
+            alternative_rule=alternative_rule,
+            current_file_id=file_id,
+        )
     if stable_cached:
         if cached:
             session.delete(cached)
             session.flush()
+        stable_payload = json.loads(stable_cached.data)
         stable_cached.file_id = file_id
-        session.commit()
-        return json.loads(stable_cached.data)
+        _sync_comparison_summary(stable_cached, stable_payload)
+        _persist_comparison_changes(session, commit=commit)
+        return stable_payload
+
+    if (
+        RULE_CATALOG[alternative_rule].get("availability", "available")
+        == "development"
+        and not allow_development
+    ):
+        return {
+            "ok": False,
+            "supported": False,
+            "alternative_rule": alternative_rule,
+            "developing": True,
+            "message": (
+                f"{RULE_CATALOG[alternative_rule]['label']} is listed for transparency, "
+                "but interactive computation is still in development."
+            ),
+        }
+
+    if not allow_compute:
+        return {
+            "ok": False,
+            "supported": False,
+            "alternative_rule": alternative_rule,
+            "cache_pending": True,
+            "message": (
+                f"{RULE_CATALOG[alternative_rule]['label']} has not been "
+                "precomputed for this dataset yet."
+            ),
+        }
 
     if cached:
         session.delete(cached)
-        session.commit()
+        session.flush()
 
     comparison_data = _compute_rule_comparison(filename, file_path, alternative_rule)
 
     new_cache = PBRuleComparison(
         file_id=file_id,
         alternative_rule=alternative_rule,
+        engine_version=RULE_ENGINE_VERSION,
         data=json.dumps(comparison_data),
         computed_at=datetime.utcnow(),
         file_mtime=file_mtime,
     )
+    _sync_comparison_summary(new_cache, comparison_data)
     session.add(new_cache)
-    session.commit()
+    _persist_comparison_changes(session, commit=commit)
     return comparison_data
+
+
+def _persist_comparison_changes(session: Session, *, commit: bool) -> None:
+    if commit:
+        session.commit()
+    else:
+        session.flush()
+
+
+def _sync_comparison_summary(
+    cache: PBRuleComparison, payload: Dict[str, Any]
+) -> bool:
+    """Copy list-page metrics out of the JSON blob into queryable columns."""
+
+    sensitivity = payload.get("sensitivity") or {}
+    details = payload.get("comparison_details") or {}
+    selected = details.get("comparison_selected")
+    if not selected and payload.get("ok"):
+        selected = RULE_CATALOG.get(cache.alternative_rule, {}).get(
+            "label", cache.alternative_rule
+        )
+
+    changed = cache.comparison_selected != selected
+    cache.comparison_selected = selected
+    for field in COMPARISON_SUMMARY_FIELDS:
+        value = sensitivity.get(field)
+        if getattr(cache, field) != value:
+            setattr(cache, field, value)
+            changed = True
+    return changed
 
 
 def _find_stable_cached_comparison(
@@ -99,6 +257,7 @@ def _find_stable_cached_comparison(
         .filter(
             PBRuleComparison.file_id != current_file_id,
             PBRuleComparison.alternative_rule == alternative_rule,
+            PBRuleComparison.engine_version == RULE_ENGINE_VERSION,
             PBRuleComparison.file_mtime == file_mtime,
             PBFile.file_name == filename,
         )
@@ -116,6 +275,16 @@ def _compute_rule_comparison(
     meta, projects, votes, _votes_in_projects, _scores_in_projects = parse_pb_lines(lines)
 
     current_rule = str(meta.get("rule") or "unknown").strip() or "unknown"
+    if normalize_rule_id(current_rule) == alternative_rule:
+        return {
+            "ok": False,
+            "supported": False,
+            "filename": filename,
+            "current_rule": current_rule,
+            "alternative_rule": alternative_rule,
+            "same_rule": True,
+            "message": "Choose a different rule: the recorded outcome already uses this rule.",
+        }
     vote_type = str(meta.get("vote_type") or "").strip().lower()
     if vote_type != "approval":
         return {
@@ -179,22 +348,25 @@ def _compute_rule_comparison(
             "message": "No approval votes were found for rule comparison.",
         }
 
-    comparison_details: Dict[str, Any] = {}
+    comparison_details: Dict[str, Any] = {
+        "engine": "pabutools",
+        "engine_version": RULE_ENGINE_VERSION,
+    }
     if alternative_rule == "equalshares/add1-comparison":
-        add1_winners, add1_details = _equal_shares_add1(
-            voter_ids, project_costs, approvers, total_budget
-        )
-        greedy_winners = _greedy_winners(project_costs, approvers, total_budget)
+        add1_winners = _run_pabutools_rule(file_path, "equalshares/add1")
+        greedy_winners = _run_pabutools_rule(file_path, "greedy")
         alternative_winners, comparison_details = _apply_comparison_step(
             voter_approvals=voter_approvals,
             add1_winners=add1_winners,
             greedy_winners=greedy_winners,
         )
-        comparison_details.update(add1_details)
-    else:  # pragma: no cover
-        alternative_winners = []
+        comparison_details.update(
+            {"engine": "pabutools", "engine_version": RULE_ENGINE_VERSION}
+        )
+    else:
+        alternative_winners = _run_pabutools_rule(file_path, alternative_rule)
 
-    return _build_comparison_payload(
+    payload = _build_comparison_payload(
         filename=filename,
         current_rule=current_rule,
         alternative_rule=alternative_rule,
@@ -205,6 +377,143 @@ def _compute_rule_comparison(
         alternative_winners=alternative_winners,
         comparison_details=comparison_details,
     )
+    payload["sensitivity"] = _build_sensitivity_metrics(
+        current_winners=current_winners,
+        alternative_winners=alternative_winners,
+        project_costs=project_costs,
+        voter_approvals=voter_approvals,
+        total_budget=total_budget,
+    )
+    return payload
+
+
+def _build_sensitivity_metrics(
+    *,
+    current_winners: List[str],
+    alternative_winners: List[str],
+    project_costs: Dict[str, int],
+    voter_approvals: Dict[str, set[str]],
+    total_budget: int,
+) -> Dict[str, Any]:
+    current = set(current_winners)
+    alternative = set(alternative_winners)
+    union = current | alternative
+    current_counts = [len(approvals & current) for approvals in voter_approvals.values()]
+    alternative_counts = [
+        len(approvals & alternative) for approvals in voter_approvals.values()
+    ]
+    voters = len(current_counts)
+    current_represented = sum(value > 0 for value in current_counts)
+    alternative_represented = sum(value > 0 for value in alternative_counts)
+    removed_cost = sum(project_costs.get(pid, 0) for pid in current - alternative)
+    added_cost = sum(project_costs.get(pid, 0) for pid in alternative - current)
+
+    return {
+        "winner_jaccard": len(current & alternative) / len(union) if union else None,
+        "official_winner_churn": (
+            len(current - alternative) / len(current) if current else None
+        ),
+        "removed_budget_share": removed_cost / total_budget if total_budget else None,
+        "added_budget_share": added_cost / total_budget if total_budget else None,
+        "alternative_representation_rate": (
+            alternative_represented / voters if voters else None
+        ),
+        "representation_rate_change": (
+            (alternative_represented - current_represented) / voters
+            if voters
+            else None
+        ),
+        "voters_gaining_representation": sum(
+            current == 0 and alternative > 0
+            for current, alternative in zip(current_counts, alternative_counts)
+        ),
+        "voters_losing_representation": sum(
+            current > 0 and alternative == 0
+            for current, alternative in zip(current_counts, alternative_counts)
+        ),
+        "mean_funded_choices_change": (
+            sum(
+                alternative - current
+                for current, alternative in zip(
+                    current_counts, alternative_counts
+                )
+            )
+            / voters
+            if voters
+            else None
+        ),
+    }
+
+
+def _run_pabutools_rule(file_path: Path, rule_id: str) -> List[str]:
+    """Run a catalogued rule through the maintained Pabutools package."""
+
+    from pabutools.election import Cardinality_Sat, Cost_Sat, parse_pabulib
+    from pabutools.fractions import frac
+    from pabutools.rules import (
+        completion_by_rule_combination,
+        greedy_utilitarian_welfare,
+        method_of_equal_shares,
+        sequential_phragmen,
+    )
+
+    instance, profile = parse_pabulib(str(file_path))
+    common = {"resoluteness": True}
+
+    if rule_id == "greedy":
+        # Greedy welfare divides marginal satisfaction by cost. Cost_Sat
+        # therefore reproduces the standard Pabulib ordering by approval score.
+        outcome = greedy_utilitarian_welfare(
+            instance, profile, sat_class=Cost_Sat, **common
+        )
+    elif rule_id == "greedy-cost-ratio":
+        outcome = greedy_utilitarian_welfare(
+            instance, profile, sat_class=Cardinality_Sat, **common
+        )
+    elif rule_id == "phragmen":
+        outcome = sequential_phragmen(instance, profile, **common)
+    elif rule_id == "equalshares":
+        outcome = method_of_equal_shares(
+            instance, profile, sat_class=Cardinality_Sat, **common
+        )
+    elif rule_id == "equalshares-cost":
+        outcome = method_of_equal_shares(
+            instance, profile, sat_class=Cost_Sat, **common
+        )
+    elif rule_id == "equalshares/add1":
+        voter_budget_step = frac(
+            instance.budget_limit, 100 * profile.num_ballots()
+        )
+        outcome = method_of_equal_shares(
+            instance,
+            profile,
+            sat_class=Cardinality_Sat,
+            voter_budget_increment=voter_budget_step,
+            **common,
+        )
+    elif rule_id == "equalshares/greedy":
+        outcome = completion_by_rule_combination(
+            instance,
+            profile,
+            [method_of_equal_shares, greedy_utilitarian_welfare],
+            [
+                {"sat_class": Cardinality_Sat},
+                {"sat_class": Cost_Sat},
+            ],
+            **common,
+        )
+    elif rule_id == "equalshares/phragmen":
+        outcome = completion_by_rule_combination(
+            instance,
+            profile,
+            [method_of_equal_shares, sequential_phragmen],
+            [{"sat_class": Cardinality_Sat}, {}],
+            **common,
+        )
+    else:  # pragma: no cover - validated against RULE_CATALOG by the caller
+        raise ValueError(f"Unsupported comparison rule: {rule_id}")
+
+    return sorted(str(project.name) for project in outcome)
 
 
 def _extract_project_costs(projects: Dict[str, Dict[str, Any]]) -> Dict[str, int]:
@@ -249,162 +558,6 @@ def _build_approvers(
     return approvers, voter_ids, voter_approvals
 
 
-def _equal_shares(
-    voters: List[str],
-    cost: Dict[str, int],
-    approvers: Dict[str, List[str]],
-    total_budget: int,
-    initial_budget_per_voter: float | None = None,
-) -> List[str]:
-    if not voters:
-        return []
-
-    starting_budget = (
-        initial_budget_per_voter
-        if initial_budget_per_voter is not None
-        else total_budget / len(voters)
-    )
-    budget = {voter: float(starting_budget) for voter in voters}
-    remaining = {
-        project_id: len(approvers.get(project_id, []))
-        for project_id in cost
-        if cost[project_id] > 0 and len(approvers.get(project_id, [])) > 0
-    }
-    winners: List[str] = []
-
-    while True:
-        best_projects: List[str] = []
-        best_eff_vote_count = 0.0
-
-        remaining_sorted = sorted(
-            remaining,
-            key=lambda project_id: (
-                -remaining[project_id],
-                cost.get(project_id, 0),
-                -len(approvers.get(project_id, [])),
-                project_id,
-            ),
-        )
-
-        to_remove: List[str] = []
-        for project_id in remaining_sorted:
-            previous_eff_vote_count = remaining[project_id]
-            if previous_eff_vote_count < best_eff_vote_count:
-                break
-
-            supporters = approvers.get(project_id, [])
-            money_behind_now = sum(budget[voter] for voter in supporters)
-            project_cost = cost[project_id]
-            if money_behind_now + 1e-9 < project_cost:
-                to_remove.append(project_id)
-                continue
-
-            paid_so_far = 0.0
-            denominator = len(supporters)
-            supporters_sorted = sorted(supporters, key=lambda voter: budget[voter])
-            for voter in supporters_sorted:
-                if denominator <= 0:
-                    break
-                max_payment = (project_cost - paid_so_far) / denominator
-                eff_vote_count = project_cost / max_payment if max_payment > 0 else 0.0
-                if max_payment > budget[voter] + 1e-9:
-                    paid_so_far += budget[voter]
-                    denominator -= 1
-                else:
-                    remaining[project_id] = eff_vote_count
-                    if eff_vote_count > best_eff_vote_count + 1e-9:
-                        best_eff_vote_count = eff_vote_count
-                        best_projects = [project_id]
-                    elif abs(eff_vote_count - best_eff_vote_count) <= 1e-9:
-                        best_projects.append(project_id)
-                    break
-
-        for project_id in to_remove:
-            remaining.pop(project_id, None)
-
-        if not best_projects:
-            break
-
-        chosen_project = _break_mes_ties(best_projects, cost, approvers)
-        winners.append(chosen_project)
-        remaining.pop(chosen_project, None)
-
-        best_max_payment = cost[chosen_project] / best_eff_vote_count
-        for voter in approvers.get(chosen_project, []):
-            budget[voter] = max(0.0, budget[voter] - min(budget[voter], best_max_payment))
-
-    return winners
-
-
-def _equal_shares_add1(
-    voters: List[str],
-    cost: Dict[str, int],
-    approvers: Dict[str, List[str]],
-    total_budget: int,
-) -> tuple[List[str], Dict[str, Any]]:
-    base_share = total_budget / len(voters)
-
-    def run_with_increment(increment: int) -> tuple[List[str], int]:
-        winners = _equal_shares(
-            voters,
-            cost,
-            approvers,
-            total_budget,
-            initial_budget_per_voter=base_share + increment,
-        )
-        return winners, _winner_cost_from_costs(winners, cost)
-
-    best_winners, best_cost = run_with_increment(0)
-    best_increment = 0
-    high = 1
-    high_winners: List[str] = []
-    high_cost = 0
-
-    for _ in range(20):
-        high_winners, high_cost = run_with_increment(high)
-        if high_cost > total_budget or len(high_winners) >= len(cost):
-            break
-        best_winners, best_cost, best_increment = high_winners, high_cost, high
-        high *= 2
-
-    if high_cost <= total_budget:
-        best_winners, best_cost, best_increment = high_winners, high_cost, high
-    else:
-        low = best_increment
-        while low + 1 < high:
-            mid = (low + high) // 2
-            mid_winners, mid_cost = run_with_increment(mid)
-            if mid_cost <= total_budget:
-                best_winners, best_cost, best_increment = mid_winners, mid_cost, mid
-                low = mid
-            else:
-                high = mid
-
-    return best_winners, {
-        "add1_increment": best_increment,
-        "add1_cost": best_cost,
-        "add1_count": len(best_winners),
-    }
-
-
-def _greedy_winners(
-    cost: Dict[str, int],
-    approvers: Dict[str, List[str]],
-    total_budget: int,
-) -> List[str]:
-    winners: List[str] = []
-    used_budget = 0
-    for project_id in sorted(
-        cost,
-        key=lambda pid: (-len(approvers.get(pid, [])), cost.get(pid, 0), pid),
-    ):
-        project_cost = cost[project_id]
-        if used_budget + project_cost <= total_budget:
-            winners.append(project_id)
-            used_budget += project_cost
-    return winners
-
-
 def _apply_comparison_step(
     *,
     voter_approvals: Dict[str, set[str]],
@@ -441,19 +594,6 @@ def _apply_comparison_step(
             "switched_to_greedy": switched_to_greedy,
         },
     )
-
-
-def _break_mes_ties(
-    choices: List[str], cost: Dict[str, int], approvers: Dict[str, List[str]]
-) -> str:
-    return sorted(
-        choices,
-        key=lambda project_id: (
-            cost.get(project_id, 0),
-            -len(approvers.get(project_id, [])),
-            project_id,
-        ),
-    )[0]
 
 
 def _build_comparison_payload(
@@ -498,19 +638,7 @@ def _build_comparison_payload(
     current_cost = _winner_cost(current_winners, projects)
     alternative_cost = _winner_cost(alternative_winners, projects)
 
-    notes = [
-        "Beta version: comparison currently supports approval ballots only.",
-        "The alternative outcome uses equalshares/add1-comparison: MES with Add1 completion, followed by a comparison step against a greedy benchmark.",
-        "The original outcome is read from the file's selected projects, not recomputed from metadata.",
-    ]
-    if comparison_details.get("comparison_step"):
-        selected = comparison_details.get("comparison_selected", "equalshares/add1")
-        notes.append(
-            "Comparison step selected "
-            f"{selected}: {comparison_details.get('add1_preferred_voters', 0)} voters preferred MES/Add1, "
-            f"{comparison_details.get('greedy_preferred_voters', 0)} preferred greedy, "
-            f"and {comparison_details.get('tied_voters', 0)} were tied."
-        )
+    notes = []
 
     return {
         "ok": True,
@@ -549,10 +677,6 @@ def _winner_cost(winner_ids: List[str], projects: Dict[str, Dict[str, Any]]) -> 
     for pid in winner_ids:
         total += _safe_project_cost(projects.get(pid, {}).get("cost"))
     return total
-
-
-def _winner_cost_from_costs(winner_ids: List[str], costs: Dict[str, int]) -> int:
-    return sum(costs.get(pid, 0) for pid in winner_ids)
 
 
 def _safe_project_cost(value: Any) -> int:

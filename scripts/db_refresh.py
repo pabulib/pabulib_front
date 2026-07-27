@@ -233,16 +233,20 @@ def ingest_file(
     )
 
 
-def mark_group_current(s, group_key: str) -> None:
-    # Mark only the latest mtime as current within the group
-    # Fetch all in group, find max mtime
-    items = (
-        s.query(PBFile)
-        .filter(PBFile.group_key == group_key)
-        .order_by(PBFile.file_mtime.desc(), PBFile.id.desc())
-        .all()
+def mark_group_current(
+    s, group_key: str, present_names: set[str] | None = None
+) -> None:
+    # Mark only the latest version that is part of the active filesystem
+    # snapshot. Historical DB versions must never outrank a replacement file
+    # merely because their old filesystem mtime is newer.
+    query = s.query(PBFile).filter(PBFile.group_key == group_key)
+    items = query.order_by(PBFile.file_mtime.desc(), PBFile.id.desc()).all()
+    eligible = (
+        [item for item in items if item.file_name in present_names]
+        if present_names is not None
+        else items
     )
-    latest_id = items[0].id if items else None
+    latest_id = eligible[0].id if eligible else None
     for it in items:
         it.is_current = it.id == latest_id
 
@@ -271,6 +275,7 @@ def refresh(full: bool = False) -> Dict[str, Any]:
         print("[INFO] Full refresh (processing all files).", flush=True)
 
     with get_session() as s:
+        present_names = {p.name for p in files}
         for idx, p in enumerate(files, start=1):
             st = p.stat()
             file_mtime = datetime.fromtimestamp(int(st.st_mtime))
@@ -374,7 +379,7 @@ def refresh(full: bool = False) -> Dict[str, Any]:
                 flush=True,
             )
             for g in groups_touched:
-                mark_group_current(s, g)
+                mark_group_current(s, g, present_names)
                 # Sync comments is_active with file is_current within the group
                 files_in_group: list[PBFile] = (
                     s.query(PBFile)
@@ -399,7 +404,6 @@ def refresh(full: bool = False) -> Dict[str, Any]:
                     )
 
         # Deactivate current files (and comments) whose source files disappeared
-        present_names = {p.name for p in files}
         missing_currents: list[PBFile] = (
             s.query(PBFile)
             .filter(PBFile.is_current == True)
@@ -446,7 +450,9 @@ def refresh(full: bool = False) -> Dict[str, Any]:
     try:
         from scripts.pabustats_refresh import refresh_analyses
 
-        refresh_analyses(force=False, verbose=False)
+        # Keep ingestion predictable for large production snapshots. Alternative
+        # rules are refreshed separately, one catalog entry at a time.
+        refresh_analyses(force=False, verbose=False, include_rules=False)
     except Exception as exc:
         print(f"[WARN] Pabustats refresh failed: {exc}", flush=True)
 

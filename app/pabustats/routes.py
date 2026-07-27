@@ -2,12 +2,19 @@
 
 import csv
 import io
+from types import SimpleNamespace
 
 from flask import Blueprint, Response, render_template, request
 from sqlalchemy import and_, func, or_
+from sqlalchemy.orm import defer
 
 from ..db import get_session
-from ..models import PabustatsAnalysis, PBFile
+from ..models import PabustatsAnalysis, PBFile, PBRuleComparison
+from ..services.rule_comparison_service import (
+    RULE_CATALOG,
+    RULE_ENGINE_VERSION,
+    supported_rule_catalog,
+)
 from .service import ANALYSIS_SCHEMA_VERSION
 
 
@@ -27,6 +34,10 @@ def _analysis_query(session, search: str, status: str):
             ),
         )
         .filter(PBFile.is_current.is_(True))
+        .options(
+            defer(PBFile.search_text_norm),
+            defer(PabustatsAnalysis.data),
+        )
     )
     if search:
         pattern = f"%{search}%"
@@ -131,7 +142,35 @@ def _library_snapshot() -> dict[str, int]:
 @bp.get("")
 @bp.get("/")
 def index():
+    active_tab = str(request.args.get("tab") or "recorded").strip().lower()
+    if active_tab not in {"recorded", "sensitivity"}:
+        active_tab = "recorded"
+    selected_rule = str(
+        request.args.get("rule") or "equalshares/add1"
+    ).strip().lower()
+    if selected_rule not in RULE_CATALOG:
+        selected_rule = "equalshares/add1"
+    selected_recorded_rule = str(request.args.get("recorded_rule") or "").strip()
+
     with get_session() as session:
+        recorded_rule_options = [
+            value
+            for (value,) in (
+                session.query(PBFile.rule_raw)
+                .join(PabustatsAnalysis, PabustatsAnalysis.file_id == PBFile.id)
+                .filter(
+                    PBFile.is_current.is_(True),
+                    PabustatsAnalysis.status == "ready",
+                    PBFile.rule_raw.isnot(None),
+                    PBFile.rule_raw != "",
+                )
+                .distinct()
+                .order_by(PBFile.rule_raw.asc())
+                .all()
+            )
+        ]
+        if selected_recorded_rule not in recorded_rule_options:
+            selected_recorded_rule = ""
         query = _analysis_query(session, "", "ready")
         result_rows = (
             query.order_by(PBFile.quality.desc(), PBFile.file_name.asc())
@@ -139,31 +178,116 @@ def index():
         )
         rows = [_row_payload(file, analysis) for file, analysis in result_rows]
         sensitivity_result_rows = (
-            session.query(PBFile, PabustatsAnalysis)
+            session.query(
+                PBFile.file_name.label("filename"),
+                PBFile.country.label("country"),
+                PBFile.unit.label("unit"),
+                PBFile.instance.label("instance"),
+                PBFile.subunit.label("subunit"),
+                PBFile.rule_raw.label("recorded_rule"),
+                PBRuleComparison.comparison_selected.label("comparison_selected"),
+                PBRuleComparison.winner_jaccard.label("winner_jaccard"),
+                PBRuleComparison.official_winner_churn.label(
+                    "official_winner_churn"
+                ),
+                PBRuleComparison.removed_budget_share.label(
+                    "removed_budget_share"
+                ),
+                PBRuleComparison.added_budget_share.label("added_budget_share"),
+                PBRuleComparison.alternative_representation_rate.label(
+                    "alternative_representation_rate"
+                ),
+                PBRuleComparison.representation_rate_change.label(
+                    "representation_rate_change"
+                ),
+                PBRuleComparison.voters_gaining_representation.label(
+                    "voters_gaining_representation"
+                ),
+                PBRuleComparison.voters_losing_representation.label(
+                    "voters_losing_representation"
+                ),
+                PBRuleComparison.mean_funded_choices_change.label(
+                    "mean_funded_choices_change"
+                ),
+            )
             .join(
-                PabustatsAnalysis,
+                PBRuleComparison,
                 and_(
-                    PabustatsAnalysis.file_id == PBFile.id,
-                    PabustatsAnalysis.file_name == PBFile.file_name,
-                    PabustatsAnalysis.file_mtime == PBFile.file_mtime,
-                    PabustatsAnalysis.schema_version == ANALYSIS_SCHEMA_VERSION,
+                    PBRuleComparison.file_id == PBFile.id,
+                    PBRuleComparison.file_mtime == PBFile.file_mtime,
                 ),
             )
             .filter(
                 PBFile.is_current.is_(True),
-                PabustatsAnalysis.comparison_status == "ready",
+                PBRuleComparison.alternative_rule == selected_rule,
+                PBRuleComparison.engine_version == RULE_ENGINE_VERSION,
+                PBRuleComparison.winner_jaccard.isnot(None),
+                or_(
+                    PBFile.rule_raw.is_(None),
+                    func.lower(PBFile.rule_raw) != selected_rule,
+                ),
             )
-            .order_by(
-                PabustatsAnalysis.official_winner_churn.desc(),
+        )
+        if selected_recorded_rule:
+            sensitivity_result_rows = sensitivity_result_rows.filter(
+                PBFile.rule_raw == selected_recorded_rule
+            )
+        sensitivity_rows = [
+            _comparison_summary_row_payload(row)
+            for row in sensitivity_result_rows.order_by(
+                PBRuleComparison.official_winner_churn.desc(),
                 PBFile.file_name.asc(),
             )
-            .limit(50)
+            .limit(100)
+            .all()
+        ]
+        sensitivity_cached_total = (
+            sensitivity_result_rows.order_by(None)
+            .with_entities(func.count(PBRuleComparison.id))
+            .scalar()
+            or 0
+        )
+        sensitivity_eligible_total = (
+            session.query(func.count(PBFile.id))
+            .join(
+                PabustatsAnalysis,
+                PabustatsAnalysis.file_id == PBFile.id,
+            )
+            .filter(
+                PBFile.is_current.is_(True),
+                PabustatsAnalysis.status == "ready",
+                or_(
+                    PBFile.rule_raw.is_(None),
+                    func.lower(PBFile.rule_raw) != selected_rule,
+                ),
+            )
+        )
+        if selected_recorded_rule:
+            sensitivity_eligible_total = sensitivity_eligible_total.filter(
+                PBFile.rule_raw == selected_recorded_rule
+            )
+        sensitivity_eligible_total = sensitivity_eligible_total.scalar() or 0
+        comparison_candidates = (
+            session.query(PBFile.file_name, PBFile.unit, PBFile.instance, PBFile.subunit)
+            .join(PabustatsAnalysis, PabustatsAnalysis.file_id == PBFile.id)
+            .filter(
+                PBFile.is_current.is_(True),
+                PabustatsAnalysis.status == "ready",
+                or_(
+                    PBFile.rule_raw.is_(None),
+                    func.lower(PBFile.rule_raw) != selected_rule,
+                ),
+            )
+        )
+        if selected_recorded_rule:
+            comparison_candidates = comparison_candidates.filter(
+                PBFile.rule_raw == selected_recorded_rule
+            )
+        comparison_candidates = (
+            comparison_candidates
+            .order_by(PBFile.unit.asc(), PBFile.instance.desc(), PBFile.file_name.asc())
             .all()
         )
-        sensitivity_rows = [
-            _row_payload(file, analysis)
-            for file, analysis in sensitivity_result_rows
-        ]
 
     return render_template(
         "pabustats/index.html",
@@ -171,6 +295,27 @@ def index():
         rows=rows,
         total=len(rows),
         sensitivity_rows=sensitivity_rows,
+        sensitivity_cached_total=sensitivity_cached_total,
+        sensitivity_eligible_total=sensitivity_eligible_total,
+        sensitivity_displayed=len(sensitivity_rows),
+        comparison_candidates=[
+            {
+                "filename": filename,
+                "label": " · ".join(
+                    value
+                    for value in (unit, instance, subunit)
+                    if value and value != "unknown"
+                )
+                or filename,
+            }
+            for filename, unit, instance, subunit in comparison_candidates
+        ],
+        active_tab=active_tab,
+        selected_rule=selected_rule,
+        selected_recorded_rule=selected_recorded_rule,
+        recorded_rule_options=recorded_rule_options,
+        selected_rule_details=RULE_CATALOG[selected_rule],
+        rule_catalog=supported_rule_catalog(),
     )
 
 
@@ -274,6 +419,127 @@ def export_csv():
     )
 
 
+@bp.get("/rules/export.csv")
+def export_rule_sensitivity_csv():
+    selected_rule = str(
+        request.args.get("rule") or "equalshares/add1"
+    ).strip().lower()
+    if selected_rule not in RULE_CATALOG:
+        selected_rule = "equalshares/add1"
+    selected_recorded_rule = str(request.args.get("recorded_rule") or "").strip()
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "filename",
+            "country",
+            "unit",
+            "instance",
+            "subunit",
+            "recorded_rule",
+            "alternative_rule",
+            "winner_jaccard",
+            "official_winner_churn",
+            "removed_budget_share",
+            "added_budget_share",
+            "alternative_representation_rate",
+            "representation_rate_change",
+            "voters_gaining_representation",
+            "voters_losing_representation",
+            "mean_funded_choices_change",
+            "rule_engine_version",
+        ]
+    )
+    with get_session() as session:
+        cached_rows = (
+            session.query(
+                PBFile.file_name.label("filename"),
+                PBFile.country.label("country"),
+                PBFile.unit.label("unit"),
+                PBFile.instance.label("instance"),
+                PBFile.subunit.label("subunit"),
+                PBFile.rule_raw.label("recorded_rule"),
+                PBRuleComparison.comparison_selected.label("comparison_selected"),
+                PBRuleComparison.winner_jaccard.label("winner_jaccard"),
+                PBRuleComparison.official_winner_churn.label(
+                    "official_winner_churn"
+                ),
+                PBRuleComparison.removed_budget_share.label(
+                    "removed_budget_share"
+                ),
+                PBRuleComparison.added_budget_share.label("added_budget_share"),
+                PBRuleComparison.alternative_representation_rate.label(
+                    "alternative_representation_rate"
+                ),
+                PBRuleComparison.representation_rate_change.label(
+                    "representation_rate_change"
+                ),
+                PBRuleComparison.voters_gaining_representation.label(
+                    "voters_gaining_representation"
+                ),
+                PBRuleComparison.voters_losing_representation.label(
+                    "voters_losing_representation"
+                ),
+                PBRuleComparison.mean_funded_choices_change.label(
+                    "mean_funded_choices_change"
+                ),
+            )
+            .join(
+                PBRuleComparison,
+                and_(
+                    PBRuleComparison.file_id == PBFile.id,
+                    PBRuleComparison.file_mtime == PBFile.file_mtime,
+                ),
+            )
+            .filter(
+                PBFile.is_current.is_(True),
+                PBRuleComparison.alternative_rule == selected_rule,
+                PBRuleComparison.engine_version == RULE_ENGINE_VERSION,
+                PBRuleComparison.winner_jaccard.isnot(None),
+            )
+        )
+        if selected_recorded_rule:
+            cached_rows = cached_rows.filter(
+                PBFile.rule_raw == selected_recorded_rule
+            )
+        cached_rows = cached_rows.order_by(PBFile.file_name.asc())
+        for cached_row in cached_rows.yield_per(250):
+            row = _comparison_summary_row_payload(cached_row)
+            metrics = row["analysis"]
+            writer.writerow(
+                [
+                    row["filename"],
+                    row["country"],
+                    row["unit"],
+                    row["instance"],
+                    row["subunit"],
+                    row["rule"],
+                    selected_rule,
+                    metrics.winner_jaccard,
+                    metrics.official_winner_churn,
+                    metrics.removed_budget_share,
+                    metrics.added_budget_share,
+                    metrics.alternative_representation_rate,
+                    metrics.representation_rate_change,
+                    metrics.voters_gaining_representation,
+                    metrics.voters_losing_representation,
+                    metrics.mean_funded_choices_change,
+                    RULE_ENGINE_VERSION,
+                ]
+            )
+
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename=pabustats-{selected_rule.replace('/', '-')}.csv"
+            )
+        },
+    )
+
+
 def _row_payload(file: PBFile, analysis: PabustatsAnalysis | None) -> dict:
     cache_current = bool(
         analysis
@@ -295,4 +561,40 @@ def _row_payload(file: PBFile, analysis: PabustatsAnalysis | None) -> dict:
         "selected": file.num_selected_projects,
         "quality": file.quality,
         "analysis": analysis if cache_current else None,
+    }
+
+
+def _comparison_summary_row_payload(row) -> dict:
+    """Build a template row without loading the cached MEDIUMTEXT payload."""
+
+    return {
+        "filename": row.filename,
+        "country": row.country or "—",
+        "unit": row.unit or "—",
+        "instance": row.instance or "—",
+        "subunit": row.subunit or "",
+        "rule": row.recorded_rule or "—",
+        "analysis": SimpleNamespace(
+            comparison_selected=(
+                RULE_CATALOG.get(row.comparison_selected, {}).get(
+                    "label", row.comparison_selected
+                )
+                if row.comparison_selected
+                else "—"
+            ),
+            **{
+                field: getattr(row, field)
+                for field in (
+                    "winner_jaccard",
+                    "official_winner_churn",
+                    "removed_budget_share",
+                    "added_budget_share",
+                    "alternative_representation_rate",
+                    "representation_rate_change",
+                    "voters_gaining_representation",
+                    "voters_losing_representation",
+                    "mean_funded_choices_change",
+                )
+            },
+        ),
     }

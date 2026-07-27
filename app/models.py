@@ -398,7 +398,7 @@ class PBVisualization(Base):
 
 
 class PBRuleComparison(Base):
-    """Cache for computed rule comparison data per PB file and alternative rule."""
+    """Cache for computed rule comparison data per PB file and rule configuration."""
 
     __tablename__ = "pb_rule_comparisons"
 
@@ -408,6 +408,17 @@ class PBRuleComparison(Base):
         Integer, ForeignKey("pb_files.id"), nullable=False, index=True
     )
     alternative_rule: Mapped[str] = mapped_column(String(64), nullable=False)
+    engine_version: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    comparison_selected: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    winner_jaccard: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    official_winner_churn: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    removed_budget_share: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    added_budget_share: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    alternative_representation_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    representation_rate_change: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    voters_gaining_representation: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    voters_losing_representation: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    mean_funded_choices_change: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     data: Mapped[str] = mapped_column(MEDIUMTEXT, nullable=False)
     computed_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.utcnow, nullable=False
@@ -419,6 +430,12 @@ class PBRuleComparison(Base):
             "file_id",
             "alternative_rule",
             name="uq_pb_rule_comparisons_file_rule",
+        ),
+        Index(
+            "ix_pb_rule_comparisons_rule_engine_churn",
+            "alternative_rule",
+            "engine_version",
+            "official_winner_churn",
         ),
         Index("ix_pb_rule_comparisons_computed_at", "computed_at"),
     )

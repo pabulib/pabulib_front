@@ -21,26 +21,32 @@ ANALYSIS_SCHEMA_VERSION = 6
 def get_or_compute_recorded_analysis(
     file: PBFile, session: Session, force: bool = False
 ) -> dict[str, Any]:
-    cached = (
-        session.query(PabustatsAnalysis)
-        .filter(PabustatsAnalysis.file_name == file.file_name)
-        .one_or_none()
-    )
-    conflicting_id_cache = (
+    # Prefer the numeric relation when it already exists. During a dataset
+    # replacement an older row can also be found by filename, so fetch both
+    # candidates and reconcile them before deciding whether to INSERT.
+    candidates = (
         session.query(PabustatsAnalysis)
         .filter(
-            PabustatsAnalysis.file_id == file.id,
             or_(
-                PabustatsAnalysis.file_name.is_(None),
-                PabustatsAnalysis.file_name != file.file_name,
-            ),
+                PabustatsAnalysis.file_id == file.id,
+                PabustatsAnalysis.file_name == file.file_name,
+            )
         )
-        .one_or_none()
+        .all()
     )
-    if conflicting_id_cache is not None:
-        # PBFile ids may be reassigned during a library refresh. Never let a
-        # cached result follow the numeric id to a different filename.
-        session.delete(conflicting_id_cache)
+    cached = next(
+        (row for row in candidates if row.file_name == file.file_name),
+        next((row for row in candidates if row.file_id == file.id), None),
+    )
+    for obsolete in candidates:
+        if obsolete is not cached:
+            session.delete(obsolete)
+    if cached is not None and cached.file_id == file.id and cached.file_name != file.file_name:
+        # PBFile ids may be reassigned during a library refresh. Reuse the row,
+        # but never reuse its metrics for the new filename.
+        cached.file_name = file.file_name
+        cached.schema_version = -1
+    if candidates:
         session.flush()
     if (
         cached

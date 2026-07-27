@@ -277,22 +277,34 @@
     <div class="pv-card pv-compare-card">
       <div class="pv-compare-head">
         <div>
-          <h2 class="pv-compare-title">Rule comparison for this file</h2>
-          <p class="pv-compare-subtitle">Compare the recorded winners with the Wieliczka rule: <code>equalshares/add1-comparison</code>.</p>
+          <h2 class="pv-compare-title">Compare allocation rules</h2>
+          <p class="pv-compare-subtitle">See how the recorded outcome changes under a selected alternative rule.</p>
         </div>
+        <label class="pv-compare-rule-picker">
+          <span>Alternative rule</span>
+          <select id="pv-compare-rule">
+            {% for rule in rule_catalog %}
+            <option value="{{ rule.id }}" {{ 'disabled' if rule.same_as_recorded else '' }} {{ 'selected' if rule.availability == 'available' and not rule.same_as_recorded else '' }}>{{ rule.label }}{% if rule.same_as_recorded %} — recorded rule{% elif rule.availability == 'development' %} — development in progress{% endif %}</option>
+            {% endfor %}
+          </select>
+        </label>
       </div>
 
       <div class="pv-beta-banner">
-        <div class="pv-beta-pill">Beta functionality</div>
+        <div class="pv-beta-pill">Beta</div>
         <div>
-          This comparison is experimental. It uses <strong>MES with Add1 completion and a comparison step</strong>: first compute MES with Add1 completion, then compare that outcome with a greedy benchmark and switch only if more voters prefer the greedy outcome.
+          Results may contain errors. The recorded outcome comes from the file's <code>selected</code> column, while alternative outcomes are computed with the maintained <a href="https://comsoc-community.github.io/pabutools/" target="_blank" rel="noopener">Pabutools</a> rule engine. If you spot anything unexpected, please <a href="{{ url_for('main.contact_page') }}">let us know</a>.
         </div>
       </div>
 
       <div id="pv-compare-loading" class="pv-compare-state">
-        Loading comparison. The first run for this file can take some time; later visits use the cached result.
+        Loading cached comparison…
       </div>
       <div id="pv-compare-error" class="pv-compare-state pv-compare-state-error" hidden></div>
+      <div id="pv-compare-compute-wrap" class="pv-compare-state" hidden>
+        <button type="button" id="pv-compare-compute" class="pv-download-btn">Compute this comparison</button>
+        <span>This explicit run may take some time. The result will be cached for later visits.</span>
+      </div>
 
       <div id="pv-compare-content" hidden>
         <div class="pv-compare-metrics">
@@ -302,18 +314,18 @@
           </div>
           <div class="pv-compare-metric">
             <span class="pv-compare-metric-value" id="pv-metric-current-only">0</span>
-            <span class="pv-compare-metric-label">only in original rule</span>
+            <span class="pv-compare-metric-label">only in recorded outcome</span>
           </div>
           <div class="pv-compare-metric">
             <span class="pv-compare-metric-value" id="pv-metric-alt-only">0</span>
-            <span class="pv-compare-metric-label">only in MES Add1 comparison</span>
+            <span class="pv-compare-metric-label" id="pv-alt-only-label">only in alternative rule</span>
           </div>
         </div>
 
         <div class="pv-compare-split">
           <div class="pv-compare-column">
             <div class="pv-compare-column-head">
-              <span class="pv-compare-column-title" id="pv-current-rule-name">Original rule</span>
+              <span class="pv-compare-column-title" id="pv-current-rule-name">Recorded outcome</span>
               <span class="pv-badge blue" id="pv-current-rule-count">0 winners</span>
             </div>
             <div class="pv-compare-budget-line" id="pv-current-budget-line">Budget used: 0</div>
@@ -321,7 +333,7 @@
           </div>
           <div class="pv-compare-column">
             <div class="pv-compare-column-head">
-              <span class="pv-compare-column-title" id="pv-alt-rule-name">MES Add1 comparison</span>
+              <span class="pv-compare-column-title" id="pv-alt-rule-name">Alternative outcome</span>
               <span class="pv-badge green" id="pv-alt-rule-count">0 winners</span>
             </div>
             <div class="pv-compare-budget-line" id="pv-alt-budget-line">Budget used: 0</div>
@@ -336,12 +348,12 @@
             <span class="pv-compare-bar-value" id="pv-bar-overlap-label">0</span>
           </div>
           <div class="pv-compare-bar-row">
-            <span class="pv-compare-bar-label">Only original</span>
+            <span class="pv-compare-bar-label">Only recorded</span>
             <div class="pv-compare-bar-track"><div class="pv-compare-bar pv-compare-bar-current" id="pv-bar-current"></div></div>
             <span class="pv-compare-bar-value" id="pv-bar-current-label">0</span>
           </div>
           <div class="pv-compare-bar-row">
-            <span class="pv-compare-bar-label">Only MES Add1</span>
+            <span class="pv-compare-bar-label" id="pv-alt-bar-label">Only alternative</span>
             <div class="pv-compare-bar-track"><div class="pv-compare-bar pv-compare-bar-alt" id="pv-bar-alt"></div></div>
             <span class="pv-compare-bar-value" id="pv-bar-alt-label">0</span>
           </div>
@@ -358,8 +370,8 @@
                 <th>Project</th>
                 <th>Cost</th>
                 <th>Votes</th>
-                <th>Original</th>
-                <th>MES</th>
+                <th>Recorded</th>
+                <th id="pv-alt-table-label">Alternative</th>
               </tr>
             </thead>
             <tbody id="pv-diff-body"></tbody>
@@ -380,6 +392,8 @@ html,body.preview{overflow-x:hidden;}
 .pv-top-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;flex:0 0 auto;}
 .pv-top-link{color:#1d4ed8;text-decoration:none;font-size:14px;font-weight:600;}
 .pv-top-link:hover{text-decoration:underline;}
+.pv-compare-rule-picker{display:flex;flex-direction:column;gap:5px;min-width:240px;font-size:12px;font-weight:700;color:#475569;}
+.pv-compare-rule-picker select{border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:8px 30px 8px 10px;color:#0f172a;font-size:14px;font-weight:600;}
 
 /* Card */
 .pv-card{background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.08),0 4px 16px rgba(0,0,0,.05);margin-bottom:16px;max-width:100%;overflow:hidden;}
@@ -520,6 +534,8 @@ html,body.preview{overflow-x:hidden;}
 .pv-compare-subtitle{margin:8px 0 0;color:#64748b;max-width:78ch;font-size:14px;line-height:1.55;}
 .pv-compare-subtitle code{padding:2px 6px;border-radius:7px;background:#f1f5f9;color:#334155;font-size:.9em;}
 .pv-beta-banner{display:flex;align-items:flex-start;gap:12px;margin:-4px 0 18px;padding:14px 16px;border:1px solid #fde68a;border-radius:14px;background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);color:#78350f;font-size:14px;line-height:1.55;}
+.pv-beta-banner a{color:#92400e;font-weight:700;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;}
+.pv-beta-banner a:hover,.pv-beta-banner a:focus{color:#b45309;text-decoration-thickness:2px;}
 .pv-beta-pill{flex:0 0 auto;display:inline-flex;align-items:center;border-radius:999px;padding:4px 9px;background:#92400e;color:#fff;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;}
 .pv-compare-state{padding:14px 16px;border-radius:12px;background:#f8fafc;color:#475569;font-size:14px;}
 .pv-compare-state-error{background:#fef2f2;color:#991b1b;border:1px solid #fecaca;}
@@ -684,8 +700,8 @@ function pvRenderPills(containerId, values) {
 }
 
 function pvRuleLabel(value) {
-  if (value === 'equalshares/add1-comparison') return 'MES Add1 comparison';
-  return value || 'Rule';
+  const labels = Object.fromEntries({{ rule_catalog|tojson }}.map(rule => [rule.id, rule.label]));
+  return labels[value] || value || 'Rule';
 }
 
 function pvRenderRuleComparison(data) {
@@ -701,8 +717,12 @@ function pvRenderRuleComparison(data) {
   document.getElementById('pv-metric-current-only').textContent = pvFormatInt(summary.only_current_count);
   document.getElementById('pv-metric-alt-only').textContent = pvFormatInt(summary.only_alternative_count);
 
-  document.getElementById('pv-current-rule-name').textContent = data.current_rule ? `Original: ${data.current_rule}` : 'Original rule';
-  document.getElementById('pv-alt-rule-name').textContent = pvRuleLabel(data.alternative_rule);
+  document.getElementById('pv-current-rule-name').textContent = data.current_rule ? `Recorded outcome · ${data.current_rule}` : 'Recorded outcome';
+  const alternativeLabel = pvRuleLabel(data.alternative_rule);
+  document.getElementById('pv-alt-rule-name').textContent = alternativeLabel;
+  document.getElementById('pv-alt-only-label').textContent = `only in ${alternativeLabel}`;
+  document.getElementById('pv-alt-bar-label').textContent = `Only ${alternativeLabel}`;
+  document.getElementById('pv-alt-table-label').textContent = alternativeLabel;
   document.getElementById('pv-current-rule-count').textContent = `${pvFormatInt(summary.current_count)} winners`;
   document.getElementById('pv-alt-rule-count').textContent = `${pvFormatInt(summary.alternative_count)} winners`;
   document.getElementById('pv-current-budget-line').textContent = `Budget used: ${pvFormatInt(summary.current_cost)} / ${pvFormatInt(data.budget)}`;
@@ -732,8 +752,25 @@ function pvRenderRuleComparison(data) {
     `).join('');
   }
 
-  const notes = Array.isArray(data.notes) ? data.notes : [];
-  document.getElementById('pv-compare-notes').innerHTML = notes.map(note => `<div class="pv-compare-note">${pvEscapeHtml(note)}</div>`).join('');
+  const notes = (Array.isArray(data.notes) ? data.notes : []).filter(note => (
+    !note.startsWith('Beta version:')
+    && !note.startsWith('The alternative outcome uses ')
+    && !note.startsWith("The original outcome is read from ")
+    && !note.startsWith('Comparison step selected ')
+  ));
+  const comparisonDetails = data.comparison_details || {};
+  if (comparisonDetails.comparison_step) {
+    const selectedLabel = pvRuleLabel(comparisonDetails.comparison_selected);
+    notes.push(
+      `The comparison step selected ${selectedLabel}: `
+      + `${pvFormatInt(comparisonDetails.add1_preferred_voters)} voters preferred MES + Add1, `
+      + `${pvFormatInt(comparisonDetails.greedy_preferred_voters)} preferred Greedy, `
+      + `and ${pvFormatInt(comparisonDetails.tied_voters)} were tied.`
+    );
+  }
+  const notesContainer = document.getElementById('pv-compare-notes');
+  notesContainer.hidden = notes.length === 0;
+  notesContainer.innerHTML = notes.map(note => `<div class="pv-compare-note">${pvEscapeHtml(note)}</div>`).join('');
 }
 
 function pvShowRuleComparisonError(message) {
@@ -744,33 +781,53 @@ function pvShowRuleComparisonError(message) {
   document.getElementById('pv-compare-content').hidden = true;
 }
 
-async function pvLoadRuleComparison(forceRefresh) {
+async function pvLoadRuleComparison(forceRefresh, compute = false) {
+  const ruleSelect = document.getElementById('pv-compare-rule');
+  const selectedRule = ruleSelect ? ruleSelect.value : 'equalshares/add1';
   if (pvComparisonLoading) return;
-  if (pvComparisonLoaded && !forceRefresh) return;
+  if (pvComparisonLoaded === selectedRule && !forceRefresh) return;
 
   pvComparisonLoading = true;
   document.getElementById('pv-compare-loading').hidden = false;
   document.getElementById('pv-compare-error').hidden = true;
+  document.getElementById('pv-compare-compute-wrap').hidden = true;
   document.getElementById('pv-compare-content').hidden = true;
 
   try {
     const cacheBust = forceRefresh ? `&t=${Date.now()}` : '';
-    const response = await fetch(`{{ url_for('main.preview_rule_comparison', filename=filename) }}?rule=equalshares%2Fadd1-comparison${cacheBust}`);
+    const response = await fetch(`{{ url_for('main.preview_rule_comparison', filename=filename) }}?rule=${encodeURIComponent(selectedRule)}${cacheBust}`, {
+      method: compute ? 'POST' : 'GET',
+    });
     const data = await response.json();
     if (!response.ok) {
       throw new Error(data.message || 'Failed to load rule comparison.');
     }
     if (!data.ok || !data.supported) {
+      if (data.cache_pending || data.developing) {
+        document.getElementById('pv-compare-compute-wrap').hidden = false;
+      }
       throw new Error(data.message || 'Rule comparison is not available for this file.');
     }
     pvRenderRuleComparison(data);
-    pvComparisonLoaded = true;
+    pvComparisonLoaded = selectedRule;
   } catch (error) {
     pvShowRuleComparisonError(error.message || 'Failed to load rule comparison.');
   } finally {
     pvComparisonLoading = false;
   }
 }
+
+const pvRuleSelect = document.getElementById('pv-compare-rule');
+const pvInitialRule = new URLSearchParams(window.location.search).get('rule');
+if (pvRuleSelect && pvInitialRule && Array.from(pvRuleSelect.options).some(option => option.value === pvInitialRule)) {
+  pvRuleSelect.value = pvInitialRule;
+}
+pvRuleSelect?.addEventListener('change', () => {
+  pvLoadRuleComparison(true);
+});
+document.getElementById('pv-compare-compute')?.addEventListener('click', () => {
+  pvLoadRuleComparison(true, true);
+});
 
 function pvInitFrozenHeader(sectionId) {
   const scrollEl = document.getElementById(sectionId + '-scroll');
