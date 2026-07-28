@@ -11,6 +11,7 @@ set -euo pipefail  # Exit on error, undefined vars, pipe failures
 PROJECT_DIR="/home/pabulib/pabulib_front"
 LOG_DIR="/home/pabulib/logs"
 BACKUP_DIR="/home/pabulib/backups"
+FALLBACK_BACKUP_DIR="$PROJECT_DIR/cache/deployment_backups"
 COMPOSE_PROJECT_NAME="pabulib"
 CONFIG_DIR="$PROJECT_DIR/config"
 ENV_FILE="$CONFIG_DIR/.env"
@@ -71,6 +72,7 @@ setup_directories() {
     log "Setting up directories..."
     mkdir -p "$LOG_DIR"
     mkdir -p "$BACKUP_DIR"
+    mkdir -p "$FALLBACK_BACKUP_DIR"
     mkdir -p "$PROJECT_DIR/pb_files"
     mkdir -p "$PROJECT_DIR/pb_files_depreciated"
     mkdir -p "$PROJECT_DIR/var/waiting_room/admin"
@@ -153,16 +155,36 @@ check_prerequisites() {
 backup_deployment() {
     if containers=$(dc ps -q 2>/dev/null) && [ -n "${containers}" ]; then
         log "Creating backup of current deployment..."
-        
-        BACKUP_FILE="$BACKUP_DIR/deployment_backup_$(date +'%Y%m%d_%H%M%S').tar.gz"
-        
-        # Export database using application user credentials
-        dc exec -T db sh -c "MYSQL_PWD=\"$MYSQL_PASSWORD\" mysqldump -u \"$MYSQL_USER\" --databases \"$MYSQL_DATABASE\"" > "$BACKUP_DIR/db_backup_$(date +'%Y%m%d_%H%M%S').sql" 2>/dev/null || warning "Database backup failed"
-        
-        # Backup pb_files
-        tar -czf "$BACKUP_FILE" -C "/home/pabulib" pb_files pb_files_depreciated 2>/dev/null || warning "Files backup failed"
-        
-        success "Backup created: $BACKUP_FILE"
+
+        local backup_target="$BACKUP_DIR"
+        local timestamp
+        timestamp="$(date +'%Y%m%d_%H%M%S')"
+        if [ ! -w "$backup_target" ]; then
+            backup_target="$FALLBACK_BACKUP_DIR"
+            warning "Primary backup directory is not writable; using $backup_target"
+        fi
+        mkdir -p "$backup_target"
+
+        local db_backup_file="$backup_target/db_backup_${timestamp}.sql"
+        # A database backup is mandatory before production schema changes.
+        if ! dc exec -T db sh -c "MYSQL_PWD=\"$MYSQL_PASSWORD\" mysqldump -u \"$MYSQL_USER\" --databases \"$MYSQL_DATABASE\"" > "$db_backup_file" 2>/dev/null; then
+            rm -f "$db_backup_file"
+            error "Database backup failed; refusing to stop production services"
+            exit 1
+        fi
+        if [ ! -s "$db_backup_file" ]; then
+            rm -f "$db_backup_file"
+            error "Database backup is empty; refusing to stop production services"
+            exit 1
+        fi
+
+        # Dataset files are covered by the scheduled file backup. Keep this
+        # deployment archive best-effort and use the actual project paths.
+        local files_backup="$backup_target/deployment_files_${timestamp}.tar.gz"
+        tar -czf "$files_backup" -C "$PROJECT_DIR" pb_files pb_files_depreciated 2>/dev/null \
+            || warning "Dataset archive failed; scheduled file backup remains available"
+
+        success "Database backup created: $db_backup_file"
     fi
 }
 

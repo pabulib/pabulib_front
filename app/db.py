@@ -173,35 +173,38 @@ def get_runtime_schema_statements() -> list[str]:
             ("voters_losing_representation", "INTEGER"),
             ("mean_funded_choices_change", "FLOAT"),
         ]
-        comparison_summary_schema_changed = False
         for column_name, column_type in comparison_summary_columns:
             if column_name not in comparison_cache_columns:
-                comparison_summary_schema_changed = True
                 statements.append(
                     f"ALTER TABLE pb_rule_comparisons ADD COLUMN {column_name} {column_type} NULL"
                 )
-        if comparison_summary_schema_changed:
-            statements.append(
-                """
+        # Keep this backfill resumable. MySQL DDL auto-commits, so a deploy can
+        # be interrupted after the columns are added but before existing JSON
+        # payloads are copied into them. MySQL 5.7 also does not accept DOUBLE
+        # as a CAST target; DECIMAL is supported and is safely coerced into the
+        # nullable FLOAT summary columns.
+        statements.append(
+            """
                 UPDATE pb_rule_comparisons
                 SET
                     comparison_selected = COALESCE(
                         JSON_UNQUOTE(JSON_EXTRACT(data, '$.comparison_details.comparison_selected')),
                         alternative_rule
                     ),
-                    winner_jaccard = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.winner_jaccard')) AS DOUBLE),
-                    official_winner_churn = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.official_winner_churn')) AS DOUBLE),
-                    removed_budget_share = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.removed_budget_share')) AS DOUBLE),
-                    added_budget_share = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.added_budget_share')) AS DOUBLE),
-                    alternative_representation_rate = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.alternative_representation_rate')) AS DOUBLE),
-                    representation_rate_change = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.representation_rate_change')) AS DOUBLE),
+                    winner_jaccard = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.winner_jaccard')) AS DECIMAL(20, 10)),
+                    official_winner_churn = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.official_winner_churn')) AS DECIMAL(20, 10)),
+                    removed_budget_share = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.removed_budget_share')) AS DECIMAL(20, 10)),
+                    added_budget_share = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.added_budget_share')) AS DECIMAL(20, 10)),
+                    alternative_representation_rate = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.alternative_representation_rate')) AS DECIMAL(20, 10)),
+                    representation_rate_change = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.representation_rate_change')) AS DECIMAL(20, 10)),
                     voters_gaining_representation = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.voters_gaining_representation')) AS SIGNED),
                     voters_losing_representation = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.voters_losing_representation')) AS SIGNED),
-                    mean_funded_choices_change = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.mean_funded_choices_change')) AS DOUBLE)
+                    mean_funded_choices_change = CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.sensitivity.mean_funded_choices_change')) AS DECIMAL(20, 10))
                 WHERE JSON_VALID(data) = 1
                   AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.ok')) = 'true'
+                  AND winner_jaccard IS NULL
                 """
-            )
+        )
         if (
             "ix_pb_rule_comparisons_rule_engine_churn"
             not in comparison_cache_indexes
