@@ -101,6 +101,19 @@ def normalize_rule_id(rule: str | None) -> str | None:
     return normalized if normalized in RULE_CATALOG else None
 
 
+def recorded_rule_comparison_blocker(recorded_rule: str | None) -> str | None:
+    """Explain why an outcome cannot be presented as a rule comparison."""
+
+    normalized = str(recorded_rule or "").strip().lower()
+    if not normalized or normalized in {"unknown", "n/a", "not specified"}:
+        return (
+            "This file does not identify the rule used for the recorded outcome. "
+            "Computing an alternative would not be a reliable rule-to-rule "
+            "comparison, so this comparison is unavailable."
+        )
+    return None
+
+
 def get_or_compute_rule_comparison(
     file_id: int,
     filename: str,
@@ -275,6 +288,17 @@ def _compute_rule_comparison(
     meta, projects, votes, _votes_in_projects, _scores_in_projects = parse_pb_lines(lines)
 
     current_rule = str(meta.get("rule") or "unknown").strip() or "unknown"
+    blocker = recorded_rule_comparison_blocker(current_rule)
+    if blocker:
+        return {
+            "ok": False,
+            "supported": False,
+            "filename": filename,
+            "current_rule": current_rule,
+            "alternative_rule": alternative_rule,
+            "recorded_rule_unknown": True,
+            "message": blocker,
+        }
     if normalize_rule_id(current_rule) == alternative_rule:
         return {
             "ok": False,

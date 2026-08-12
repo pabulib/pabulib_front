@@ -93,6 +93,17 @@ v5;4
         self.assertFalse(result["supported"])
         self.assertTrue(result["same_rule"])
 
+    def test_rejects_comparison_when_recorded_rule_is_unknown(self):
+        source = self.path.read_text(encoding="utf-8").replace(
+            "rule;official-rule", "rule;unknown"
+        )
+        self.path.write_text(source, encoding="utf-8")
+        result = _compute_rule_comparison(
+            "fixture.pb", self.path, "equalshares/add1"
+        )
+        self.assertFalse(result["supported"])
+        self.assertTrue(result["recorded_rule_unknown"])
+
     def test_copies_list_metrics_into_queryable_cache_columns(self):
         cache = PBRuleComparison(
             file_id=1,

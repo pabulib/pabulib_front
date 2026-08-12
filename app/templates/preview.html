@@ -302,8 +302,8 @@
       </div>
       <div id="pv-compare-error" class="pv-compare-state pv-compare-state-error" hidden></div>
       <div id="pv-compare-compute-wrap" class="pv-compare-state" hidden>
-        <button type="button" id="pv-compare-compute" class="pv-download-btn">Compute this comparison</button>
-        <span>This explicit run may take some time. The result will be cached for later visits.</span>
+        <button type="button" id="pv-compare-compute" class="pv-download-btn">Queue this comparison</button>
+        <span>The calculation runs in the background and will be cached for later visits.</span>
       </div>
 
       <div id="pv-compare-content" hidden>
@@ -625,6 +625,7 @@ function pvToggle(id) {
 
 let pvComparisonLoaded = false;
 let pvComparisonLoading = false;
+let pvComparisonPollTimer = null;
 
 function pvNormalizeTabId(tabId) {
   const value = String(tabId || '').replace(/^#/, '').trim().toLowerCase();
@@ -788,6 +789,10 @@ async function pvLoadRuleComparison(forceRefresh, compute = false) {
   if (pvComparisonLoaded === selectedRule && !forceRefresh) return;
 
   pvComparisonLoading = true;
+  if (pvComparisonPollTimer) {
+    clearTimeout(pvComparisonPollTimer);
+    pvComparisonPollTimer = null;
+  }
   document.getElementById('pv-compare-loading').hidden = false;
   document.getElementById('pv-compare-error').hidden = true;
   document.getElementById('pv-compare-compute-wrap').hidden = true;
@@ -802,8 +807,22 @@ async function pvLoadRuleComparison(forceRefresh, compute = false) {
     if (!response.ok) {
       throw new Error(data.message || 'Failed to load rule comparison.');
     }
+    if (data.cache_pending && ['pending', 'running'].includes(data.job_status)) {
+      const loadingEl = document.getElementById('pv-compare-loading');
+      loadingEl.hidden = false;
+      loadingEl.textContent = data.message || 'Comparison queued…';
+      pvComparisonPollTimer = setTimeout(() => {
+        pvComparisonPollTimer = null;
+        pvLoadRuleComparison(true, false);
+      }, 3000);
+      return;
+    }
+    if (data.cache_pending) {
+      document.getElementById('pv-compare-compute-wrap').hidden = false;
+      throw new Error(data.message || 'This comparison has not been queued yet.');
+    }
     if (!data.ok || !data.supported) {
-      if (data.cache_pending || data.developing) {
+      if (data.developing || data.job_status === 'failed') {
         document.getElementById('pv-compare-compute-wrap').hidden = false;
       }
       throw new Error(data.message || 'Rule comparison is not available for this file.');

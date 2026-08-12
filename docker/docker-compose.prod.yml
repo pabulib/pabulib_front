@@ -34,6 +34,15 @@ services:
       # Cache folder for exports and admin zip jobs
       - ../cache:/app/cache
     restart: unless-stopped
+
+  rule-comparison-worker:
+    volumes:
+      - ../app:/app/app:ro
+      - ../scripts:/app/scripts:ro
+      - ../requirements.txt:/app/requirements.txt:ro
+      - ${PB_FILES_DIR:-../pb_files}:/app/pb_files:ro
+      - ${PB_FILES_DEPRECIATED_DIR:-../pb_files_depreciated}:/app/pb_files_depreciated:ro
+    restart: unless-stopped
     
   db:
     restart: unless-stopped

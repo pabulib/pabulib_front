@@ -441,6 +441,44 @@ class PBRuleComparison(Base):
     )
 
 
+class PBRuleComparisonJob(Base):
+    """Durable queue entry for rule comparisons computed outside Gunicorn."""
+
+    __tablename__ = "pb_rule_comparison_jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    file_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("pb_files.id"), nullable=False, index=True
+    )
+    alternative_rule: Mapped[str] = mapped_column(String(64), nullable=False)
+    engine_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    file_mtime: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="pending", index=True
+    )
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "file_id",
+            "alternative_rule",
+            "engine_version",
+            name="uq_pb_rule_comparison_jobs_file_rule_engine",
+        ),
+        Index(
+            "ix_pb_rule_comparison_jobs_status_requested",
+            "status",
+            "requested_at",
+        ),
+    )
+
+
 class PabustatsAnalysis(Base):
     """Versioned cache for recorded-outcome Pabustats metrics."""
 

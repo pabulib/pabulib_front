@@ -90,7 +90,13 @@ from .services.visualization_service import get_or_compute_visualization_data
 from .services.rule_comparison_service import (
     get_or_compute_rule_comparison,
     normalize_rule_id,
+    recorded_rule_comparison_blocker,
     supported_rule_catalog,
+)
+from .services.rule_comparison_queue import (
+    enqueue_rule_comparison,
+    find_rule_comparison_job,
+    job_payload,
 )
 from .utils.file_helpers import is_safe_filename as _is_safe_filename
 from .utils.filename_normalization import normalize_storage_filename
@@ -3670,6 +3676,14 @@ def preview_rule_comparison(filename: str):
         request.args.get("rule") or "equalshares/add1-comparison"
     ).strip().lower()
 
+    # A browser navigation should land on the comparison UI. Fetch requests
+    # from that UI continue to receive the JSON API response below.
+    if request.method == "GET" and request.headers.get("Sec-Fetch-Dest") == "document":
+        return redirect(
+            url_for("main.preview_file", filename=filename, rule=alternative_rule)
+            + "#comparison"
+        )
+
     with get_session() as session:
         pb_file = (
             session.query(PBFile)
@@ -3678,6 +3692,19 @@ def preview_rule_comparison(filename: str):
         )
         if not pb_file:
             abort(404)
+
+        blocker = recorded_rule_comparison_blocker(pb_file.rule_raw)
+        if blocker:
+            return jsonify(
+                {
+                    "ok": False,
+                    "supported": False,
+                    "recorded_rule_unknown": True,
+                    "current_rule": pb_file.rule_raw or "unknown",
+                    "alternative_rule": alternative_rule,
+                    "message": blocker,
+                }
+            )
 
         if normalize_rule_id(pb_file.rule_raw) == alternative_rule:
             return jsonify(
@@ -3704,8 +3731,8 @@ def preview_rule_comparison(filename: str):
                 file_mtime=pb_file.file_mtime,
                 session=session,
                 alternative_rule=alternative_rule,
-                allow_development=request.method == "POST",
-                allow_compute=request.method == "POST",
+                allow_development=True,
+                allow_compute=False,
             )
         except Exception as e:
             return jsonify(
@@ -3715,6 +3742,23 @@ def preview_rule_comparison(filename: str):
                     "message": f"Failed to compute rule comparison: {e}",
                 }
             ), 400
+
+        if comparison.get("cache_pending"):
+            if request.method == "POST":
+                job = enqueue_rule_comparison(
+                    session=session,
+                    pb_file=pb_file,
+                    alternative_rule=alternative_rule,
+                )
+                return jsonify(job_payload(job)), 202
+            job = find_rule_comparison_job(
+                session=session,
+                file_id=pb_file.id,
+                alternative_rule=alternative_rule,
+            )
+            if job is not None and job.file_mtime == pb_file.file_mtime:
+                status = job_payload(job)
+                return jsonify(status), 202 if status.get("cache_pending") else 200
 
     return jsonify(comparison)
 

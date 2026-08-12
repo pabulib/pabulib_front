@@ -65,5 +65,27 @@ services:
       - ${HOST_PROJECT_ROOT:-..}/cache:/app/cache
     entrypoint: ["scripts/entrypoint.sh"]
 
+  rule-comparison-worker:
+    # Reuse the exact application image so rule-engine versions cannot drift
+    # between the web cache reader and the background cache writer.
+    image: pabulib-web
+    env_file:
+      - ../config/.env
+    environment:
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      PB_FILES_DIR: /app/pb_files
+      PB_FILES_DEPRECIATED_DIR: /app/pb_files_depreciated
+      RULE_COMPARISON_POLL_SECONDS: ${RULE_COMPARISON_POLL_SECONDS:-2}
+      RULE_COMPARISON_STALE_SECONDS: ${RULE_COMPARISON_STALE_SECONDS:-21600}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ${PB_FILES_HOST_DIR:-${HOST_PROJECT_ROOT:-..}/${PB_FILES_DIR:-pb_files}}:/app/pb_files:ro
+      - ${PB_FILES_DEPRECIATED_HOST_DIR:-${HOST_PROJECT_ROOT:-..}/${PB_FILES_DEPRECIATED_DIR:-pb_files_depreciated}}:/app/pb_files_depreciated:ro
+    entrypoint: ["python", "-m", "scripts.rule_comparison_worker"]
+    restart: unless-stopped
+
 volumes:
   db_data:
