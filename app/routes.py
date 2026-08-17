@@ -152,23 +152,23 @@ NEWSLETTER_TEMPLATE_DEFAULTS = {
         ),
     },
     "confirm": {
-        "subject": "Confirm your Pabulib newsletter signup",
+        "subject": "Confirm your email address for Pabulib",
         "body_markdown": (
-            "Thanks for signing up! Please confirm your email address to start receiving Pabulib updates \u2014 it only takes one click.\n\n"
+            "Thanks for signing up for Pabulib updates. Please confirm your email address \u2014 it only takes one click.\n\n"
             "[Confirm newsletter signup]({{ confirm_url }})\n\n"
-            "---\n\n"
-            "### A quick snapshot of Pabulib right now\n\n"
-            "Pabulib just turned **{{ pabulib_age_years }}**. Since 2020, we have been collecting and cleaning real-world participatory budgeting election data so researchers, city officials, and civic-tech folks everywhere can use it for free.\n\n"
-            "| Files | Countries | Cities | Projects | Votes |\n"
-            "| --- | --- | --- | --- | --- |\n"
-            "| **{{ stats_files }}** | **{{ stats_countries }}** | **{{ stats_cities }}** | **{{ stats_projects }}** | **{{ stats_votes }}** |\n\n"
-            "_If it was not you, you can simply ignore this email. We will not add this address to the active newsletter list unless the link is confirmed._"
+            "We will not send you newsletter updates until your address is confirmed.\n\n"
+            "_If you did not request this, you can safely ignore this email._"
         ),
     },
     "welcome": {
-        "subject": "Welcome to the Pabulib newsletter",
+        "subject": "Hurray! You are confirmed — welcome to Pabulib",
         "body_markdown": (
-            "We are glad you decided to join the Pabulib newsletter. We will keep the updates short and focused on things that are actually useful.\n\n"
+            "**Hurray — your subscription is confirmed!** We are glad you decided to join the Pabulib newsletter. We will keep the updates short and useful.\n\n"
+            "### A quick snapshot of Pabulib right now\n\n"
+            "Since 2020, we have been collecting and cleaning real-world participatory budgeting election data so researchers, city officials, and civic-tech communities can use it for free.\n\n"
+            "| Files | Countries | Cities | Projects | Votes |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| **{{ stats_files }}** | **{{ stats_countries }}** | **{{ stats_cities }}** | **{{ stats_projects }}** | **{{ stats_votes }}** |\n\n"
             "In future emails, you can expect notes about:\n\n"
             "- new datasets,\n"
             "- changes on the website,\n"
@@ -222,6 +222,12 @@ def _get_newsletter_template(session, key: str) -> NewsletterTemplate:
         )
         session.add(template)
         session.flush()
+    elif key == "confirm" and "### A quick snapshot of Pabulib right now" in template.body_markdown and "Pabulib just turned" in template.body_markdown:
+        template.subject = defaults["subject"]
+        template.body_markdown = defaults["body_markdown"]
+    elif key == "welcome" and template.body_markdown.startswith("We are glad you decided") and "{{ stats_files }}" not in template.body_markdown:
+        template.subject = defaults["subject"]
+        template.body_markdown = defaults["body_markdown"]
     return template
 
 
@@ -1418,6 +1424,7 @@ def newsletter_confirm(token: str):
                 welcome_body_markdown = _render_template_text(
                     welcome_template.body_markdown,
                     name=subscriber.name or "",
+                    extra=_newsletter_stats_placeholders(),
                 )
                 welcome_payload = {
                     "recipient_email": subscriber.email,
@@ -1426,6 +1433,7 @@ def newsletter_confirm(token: str):
                     "subject": _render_template_text(
                         welcome_template.subject,
                         name=subscriber.name or "",
+                        extra=_newsletter_stats_placeholders(),
                     ),
                     "body_html": _render_markdown(welcome_body_markdown),
                     "body_text": _newsletter_plain_text(welcome_body_markdown),

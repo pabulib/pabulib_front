@@ -38,6 +38,7 @@ from .models import (
     DownloadSnapshot,
     DownloadSnapshotFile,
     NewsletterIssue,
+    NewsletterReminder,
     NewsletterSubscriber,
     NewsletterTemplate,
     PBCategory,
@@ -64,24 +65,35 @@ NEWSLETTER_TEMPLATE_DEFAULTS = {
     },
     "confirm": {
         "label": "Confirmation email",
-        "subject": "Confirm your Pabulib newsletter signup",
+        "subject": "Confirm your email address for Pabulib",
         "body_markdown": (
-            "Thanks for signing up! Please confirm your email address to start receiving Pabulib updates \u2014 it only takes one click.\n\n"
+            "Thanks for signing up for Pabulib updates. Please confirm your email address \u2014 it only takes one click.\n\n"
             "[Confirm newsletter signup]({{ confirm_url }})\n\n"
-            "---\n\n"
-            "### A quick snapshot of Pabulib right now\n\n"
-            "Pabulib just turned **{{ pabulib_age_years }}**. Since 2020, we have been collecting and cleaning real-world participatory budgeting election data so researchers, city officials, and civic-tech folks everywhere can use it for free.\n\n"
-            "| Files | Countries | Cities | Projects | Votes |\n"
-            "| --- | --- | --- | --- | --- |\n"
-            "| **{{ stats_files }}** | **{{ stats_countries }}** | **{{ stats_cities }}** | **{{ stats_projects }}** | **{{ stats_votes }}** |\n\n"
-            "_If it was not you, you can simply ignore this email. We will not add this address to the active newsletter list unless the link is confirmed._"
+            "We will not send you newsletter updates until your address is confirmed.\n\n"
+            "_If you did not request this, you can safely ignore this email._"
+        ),
+    },
+    "reminder": {
+        "label": "Confirmation reminder",
+        "subject": "Please confirm your Pabulib newsletter signup",
+        "body_markdown": (
+            "You signed up for the Pabulib newsletter, but your email address has not been confirmed yet. "
+            "Until you confirm it, we cannot send you newsletter updates.\n\n"
+            "[Confirm newsletter signup]({{ confirm_url }})\n\n"
+            "If the first email did not arrive, please also check your spam or junk folder. "
+            "If you did not request this subscription, you can ignore this message."
         ),
     },
     "welcome": {
         "label": "Welcome email",
-        "subject": "Welcome to the Pabulib newsletter",
+        "subject": "Hurray! You are confirmed — welcome to Pabulib",
         "body_markdown": (
-            "We are glad you decided to join the Pabulib newsletter. We will keep the updates short and focused on things that are actually useful.\n\n"
+            "**Hurray — your subscription is confirmed!** We are glad you decided to join the Pabulib newsletter. We will keep the updates short and useful.\n\n"
+            "### A quick snapshot of Pabulib right now\n\n"
+            "Since 2020, we have been collecting and cleaning real-world participatory budgeting election data so researchers, city officials, and civic-tech communities can use it for free.\n\n"
+            "| Files | Countries | Cities | Projects | Votes |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| **{{ stats_files }}** | **{{ stats_countries }}** | **{{ stats_cities }}** | **{{ stats_projects }}** | **{{ stats_votes }}** |\n\n"
             "In future emails, you can expect notes about:\n\n"
             "- new datasets,\n"
             "- changes on the website,\n"
@@ -137,6 +149,12 @@ def _get_newsletter_template(session, key: str) -> NewsletterTemplate:
         )
         session.add(template)
         session.flush()
+    elif key == "confirm" and "### A quick snapshot of Pabulib right now" in template.body_markdown and "Pabulib just turned" in template.body_markdown:
+        template.subject = defaults["subject"]
+        template.body_markdown = defaults["body_markdown"]
+    elif key == "welcome" and template.body_markdown.startswith("We are glad you decided") and "{{ stats_files }}" not in template.body_markdown:
+        template.subject = defaults["subject"]
+        template.body_markdown = defaults["body_markdown"]
     return template
 
 
@@ -159,6 +177,13 @@ def _newsletter_stats_placeholders() -> Dict[str, str]:
         "stats_votes": _format_int(int(totals.get("total_votes", 0) or 0)),
         "stats_selected": _format_int(int(totals.get("total_selected_projects", 0) or 0)),
     }
+
+
+def _render_newsletter_template_text(text: str, *, name: str = "", extra: Optional[Dict[str, str]] = None) -> str:
+    rendered = (text or "").replace("{{ name }}", name or "")
+    for key, value in (extra or {}).items():
+        rendered = rendered.replace("{{ " + key + " }}", value)
+    return rendered
 
 
 def _render_upload_template_text(
@@ -301,6 +326,7 @@ from .services.newsletter_service import (
     is_mail_configured as _newsletter_mail_configured,
     personalize_newsletter_body as _personalize_newsletter_body,
     send_newsletter_email as _send_newsletter_email,
+    send_confirmation_email as _send_confirmation_email,
     send_upload_notification_email as _send_upload_notification_email,
 )
 from .services.pb_service import aggregate_statistics_cached as _aggregate_statistics_cached
@@ -1250,7 +1276,7 @@ def admin_links():
 def admin_newsletter():
     message = (request.args.get("message") or "").strip()
     success = (request.args.get("success") or "").strip()
-    active_tab = (request.args.get("tab") or "compose").strip()
+    active_tab = (request.args.get("tab") or "subscribers").strip()
     if active_tab not in {"compose", "sends", "subscribers", "templates"}:
         active_tab = "compose"
     posts = _list_blog_posts()
@@ -1392,6 +1418,7 @@ def admin_newsletter():
             return redirect(
                 url_for(
                     "admin.admin_newsletter",
+                    tab="compose",
                     message=message,
                     success=success,
                     blog_slug=source_blog_slug or "",
@@ -1428,6 +1455,32 @@ def admin_newsletter():
             )
             .all()
         )
+        reminder_rows = (
+            s.query(NewsletterReminder.subscriber_id, func.count(NewsletterReminder.id), func.max(NewsletterReminder.sent_at))
+            .filter(NewsletterReminder.status == "sent")
+            .group_by(NewsletterReminder.subscriber_id)
+            .all()
+        )
+        reminder_stats = {
+            subscriber_id: {"count": int(count or 0), "last_sent_at": last_sent_at}
+            for subscriber_id, count, last_sent_at in reminder_rows
+        }
+        reminder_history = {}
+        for reminder in (
+            s.query(NewsletterReminder)
+            .order_by(NewsletterReminder.created_at.desc())
+            .limit(200)
+            .all()
+        ):
+            reminder_history.setdefault(reminder.subscriber_id, []).append(
+                {
+                    "status": reminder.status,
+                    "subject": reminder.subject,
+                    "created_at": reminder.created_at.strftime("%Y-%m-%d %H:%M") if reminder.created_at else "",
+                    "sent_at": reminder.sent_at.strftime("%Y-%m-%d %H:%M") if reminder.sent_at else "",
+                    "error": reminder.error or "",
+                }
+            )
         active_subscribers = (
             s.query(NewsletterSubscriber)
             .filter(
@@ -1442,6 +1495,25 @@ def admin_newsletter():
             for key in NEWSLETTER_TEMPLATE_DEFAULTS
         }
 
+    reminder_template = templates["reminder"]
+    reminder_modal_data = {
+        str(subscriber.id): {
+            "email": subscriber.email,
+            "send_url": url_for("admin.admin_newsletter_subscriber_remind", subscriber_id=subscriber.id),
+            "sent_count": reminder_stats.get(subscriber.id, {}).get("count", 0),
+            "last_sent_at": (
+                reminder_stats.get(subscriber.id, {}).get("last_sent_at").strftime("%Y-%m-%d %H:%M")
+                if reminder_stats.get(subscriber.id, {}).get("last_sent_at")
+                else "Never"
+            ),
+            "default_subject": reminder_template.subject,
+            "default_body": reminder_template.body_markdown,
+            "history": reminder_history.get(subscriber.id, []),
+        }
+        for subscriber in subscribers
+        if subscriber.status == "not_confirmed"
+    }
+
     preview_name = next((sub.name for sub in subscribers if sub.name), "Name")
 
     return render_template(
@@ -1450,6 +1522,8 @@ def admin_newsletter():
         posts=posts,
         issues=issues,
         subscribers=subscribers,
+        reminder_stats=reminder_stats,
+        reminder_modal_data=reminder_modal_data,
         active_subscribers=active_subscribers,
         subscriber_count=int(subscriber_count),
         status_counts=status_counts,
@@ -1464,15 +1538,63 @@ def admin_newsletter():
     )
 
 
+@bp.post("/admin/newsletter/subscribers/<int:subscriber_id>/remind")
+def admin_newsletter_subscriber_remind(subscriber_id: int):
+    custom_subject = (request.form.get("subject") or "").strip()
+    custom_body = (request.form.get("body_markdown") or "").strip()
+    with get_session() as s:
+        subscriber = s.get(NewsletterSubscriber, subscriber_id)
+        if subscriber is None:
+            abort(404)
+        if subscriber.status != "not_confirmed" or subscriber.is_active:
+            return redirect(url_for("admin.admin_newsletter", tab="subscribers", message="Only unconfirmed subscribers can be reminded.", success=0))
+        if not subscriber.confirm_token:
+            subscriber.confirm_token = uuid.uuid4().hex
+
+        reminder_template = _get_newsletter_template(s, "reminder")
+        header_template = _get_newsletter_template(s, "header")
+        footer_template = _get_newsletter_template(s, "footer")
+        subject = custom_subject or reminder_template.subject
+        body_markdown = custom_body or reminder_template.body_markdown
+        if "{{ confirm_url }}" not in body_markdown:
+            return redirect(url_for("admin.admin_newsletter", tab="subscribers", message="The reminder must include {{ confirm_url }}.", success=0))
+        name = subscriber.name or ""
+        stats = _newsletter_stats_placeholders()
+        subject = _render_newsletter_template_text(subject, name=name, extra=stats)
+        body_markdown = _render_newsletter_template_text(body_markdown, name=name, extra=stats)
+        header_markdown = _render_newsletter_template_text(header_template.body_markdown, name=name)
+        footer_markdown = _render_newsletter_template_text(footer_template.body_markdown, name=name)
+        log = NewsletterReminder(subscriber_id=subscriber.id, subject=subject[:255], body_markdown=body_markdown, status="sending", created_by_admin_id=session.get("admin_user_id"))
+        s.add(log)
+        s.flush()
+        try:
+            _send_confirmation_email(
+                recipient_email=subscriber.email, recipient_name=name,
+                confirm_token=subscriber.confirm_token, unsubscribe_token=subscriber.unsubscribe_token,
+                subject=subject, body_html=_render_markdown(body_markdown),
+                body_text=_newsletter_plain_text(body_markdown),
+                header_html=_render_markdown(header_markdown), footer_html=_render_markdown(footer_markdown),
+                footer_text=_newsletter_plain_text(footer_markdown),
+            )
+            log.status, log.sent_at = "sent", datetime.utcnow()
+            message, success = f"Confirmation reminder sent to {subscriber.email}.", 1
+        except Exception as exc:
+            log.status, log.error = "failed", str(exc)
+            current_app.logger.exception("newsletter_reminder_send_failed")
+            message, success = f"Could not send reminder to {subscriber.email}: {exc}", 0
+    return redirect(url_for("admin.admin_newsletter", tab="subscribers", message=message, success=success))
+
+
 @bp.post("/admin/newsletter/templates")
 def admin_newsletter_templates_update():
     confirm_body = (request.form.get("confirm_body_markdown") or "").strip()
-    if "{{ confirm_url }}" not in confirm_body:
+    reminder_body = (request.form.get("reminder_body_markdown") or "").strip()
+    if "{{ confirm_url }}" not in confirm_body or "{{ confirm_url }}" not in reminder_body:
         return redirect(
             url_for(
                 "admin.admin_newsletter",
                 tab="templates",
-                message="Confirmation email must include {{ confirm_url }}.",
+                message="Confirmation and reminder emails must include {{ confirm_url }}.",
                 success=0,
             )
         )
@@ -1661,6 +1783,9 @@ def admin_newsletter_subscriber_delete(subscriber_id: int):
         )
         if subscriber is not None:
             deleted = True
+            s.query(NewsletterReminder).filter(
+                NewsletterReminder.subscriber_id == subscriber.id
+            ).delete(synchronize_session=False)
             s.delete(subscriber)
 
     return redirect(

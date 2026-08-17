@@ -7,7 +7,7 @@ import ssl
 from html import escape
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, getaddresses
 from typing import Optional
 
 from flask import request, url_for
@@ -300,25 +300,39 @@ def send_confirmation_email(
     footer_html: str = "",
     footer_text: str = "",
 ) -> None:
-    confirm_url = url_for(
+    confirm_path = url_for(
         "main.newsletter_confirm",
         token=confirm_token,
-        _external=True,
     )
+    confirm_url = f"{_public_base_url()}{confirm_path}"
     html = body_html.replace("{{ confirm_url }}", confirm_url)
     text = body_text.replace("{{ confirm_url }}", confirm_url)
-    send_transactional_email(
-        recipient_email=recipient_email,
-        recipient_name=recipient_name,
-        subject=subject,
-        body_html=html,
-        body_text=text,
-        unsubscribe_token=unsubscribe_token,
-        preheader="Confirm your Pabulib newsletter signup",
-        header_html=header_html,
-        footer_html=footer_html,
-        footer_text=footer_text,
+    # A double-opt-in request is transactional: the address is not subscribed
+    # yet, so do not attach bulk-list unsubscribe headers. Those headers can
+    # cause providers to classify the confirmation as promotional mail.
+    msg = _base_message(subject=subject, recipient_email=recipient_email)
+    msg["Auto-Submitted"] = "auto-generated"
+    msg["X-Auto-Response-Suppress"] = "All"
+    personalized_html, personalized_text = personalize_newsletter_body(
+        html, text, recipient_name=recipient_name
     )
+    msg.set_content(
+        f"{personalized_text}\n\n{footer_text}".strip(),
+        subtype="plain",
+        charset="utf-8",
+    )
+    msg.add_alternative(
+        render_newsletter_html(
+            personalized_html,
+            "",
+            preheader="Confirm your Pabulib newsletter signup",
+            header_html=header_html,
+            footer_html=footer_html,
+        ),
+        subtype="html",
+        charset="utf-8",
+    )
+    _send_message(msg)
 
 
 def send_welcome_email(
@@ -424,12 +438,13 @@ def send_upload_notification_email(
 def send_new_subscriber_notification(
     *, admin_email: str, subscriber_email: str, subscriber_name: str, status: str
 ) -> None:
-    if not admin_email:
+    recipients = [address for _name, address in getaddresses([admin_email]) if address]
+    if not recipients:
         return
 
     msg = _base_message(
         subject="New Pabulib newsletter subscriber",
-        recipient_email=admin_email,
+        recipient_email=", ".join(recipients),
     )
     msg.set_content(
         "\n".join(

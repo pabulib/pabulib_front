@@ -115,6 +115,22 @@ class NewsletterTemplate(Base):
     )
 
 
+class NewsletterReminder(Base):
+    __tablename__ = "newsletter_reminders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    subscriber_id: Mapped[int] = mapped_column(Integer, ForeignKey("newsletter_subscribers.id"), nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    created_by_admin_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("admin_users.id"), nullable=True)
+
+    __table_args__ = (Index("ix_newsletter_reminders_subscriber_created", "subscriber_id", "created_at"),)
+
+
 class UploadMailLog(Base):
     __tablename__ = "upload_mail_logs"
 
