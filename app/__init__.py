@@ -61,9 +61,18 @@ def create_app():
 
     app = Flask(__name__)
     app.config["SECRET_KEY"] = os.environ["SECRET_KEY"]
+    # A persistent admin session is only created when the user explicitly opts
+    # in on the login form. Flask refreshes its expiry on active requests.
+    try:
+        admin_remember_days = int(os.environ.get("ADMIN_REMEMBER_DAYS", "14"))
+    except ValueError:
+        admin_remember_days = 14
+    admin_remember_days = max(1, min(admin_remember_days, 30))
+    app.config["ADMIN_REMEMBER_DAYS"] = admin_remember_days
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(
-        hours=int(os.environ.get("ADMIN_SESSION_TIMEOUT_HOURS", "4"))
+        days=admin_remember_days
     )
+    app.config["SESSION_REFRESH_EACH_REQUEST"] = True
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = os.environ.get(
         "SESSION_COOKIE_SAMESITE", "Lax"

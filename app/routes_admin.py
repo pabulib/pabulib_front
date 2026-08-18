@@ -466,7 +466,6 @@ def _require_admin_login():
         if not session.get("admin_user_id"):
             nxt = request.url
             return redirect(url_for("admin.login", next=nxt))
-        session.permanent = True
         if request.method in {"POST", "PUT", "PATCH", "DELETE"} and not has_valid_admin_csrf_token():
             log_security_event(
                 current_app.logger,
@@ -482,9 +481,12 @@ def _require_admin_login():
 @bp.route("/admin/login", methods=["GET", "POST"])
 def login():
     error: Optional[str] = None
+    username = ""
+    remember = False
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
+        remember = request.form.get("remember") == "1"
         if not username or not password:
             error = "Username and password are required."
         else:
@@ -515,7 +517,7 @@ def login():
             else:
                 session.clear()
                 session["admin_user_id"] = int(user_id)
-                session.permanent = True
+                session.permanent = remember
                 rotate_admin_csrf_token()
                 # Redirect to next or dashboard
                 dest = request.args.get("next") or url_for("admin.admin_dashboard")
@@ -530,7 +532,13 @@ def login():
                 )
                 return redirect(dest)
     get_admin_csrf_token()
-    return render_template("admin/login.html", error=error)
+    return render_template(
+        "admin/login.html",
+        error=error,
+        username=username,
+        remember=remember,
+        remember_days=current_app.config["ADMIN_REMEMBER_DAYS"],
+    )
 
 
 @bp.route("/admin/logout")
