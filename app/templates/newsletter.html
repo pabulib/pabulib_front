@@ -14,6 +14,10 @@
     </div>
 
     <form id="newsletterPageForm" class="newsletter-form">
+      <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;">
+        <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      </div>
+      <input type="hidden" name="form_token" value="{{ newsletter_form_token }}">
       <input type="text" name="name" required placeholder="Your name" maxlength="120" class="newsletter-input">
       <input type="email" name="email" required placeholder="you@example.org" class="newsletter-input">
       <input type="hidden" name="source" value="newsletter-page">

@@ -36,6 +36,12 @@ services:
     restart: unless-stopped
 
   rule-comparison-worker:
+    environment:
+      RULE_COMPARISON_MAX_JOBS_PER_PROCESS: ${RULE_COMPARISON_MAX_JOBS_PER_PROCESS:-1}
+      RULE_COMPARISON_JOB_TIMEOUT_SECONDS: ${RULE_COMPARISON_JOB_TIMEOUT_SECONDS:-900}
+    mem_limit: ${RULE_COMPARISON_WORKER_MEMORY_LIMIT:-5g}
+    cpus: ${RULE_COMPARISON_WORKER_CPU_LIMIT:-0.5}
+    cpu_shares: ${RULE_COMPARISON_WORKER_CPU_SHARES:-128}
     volumes:
       - ../app:/app/app:ro
       - ../scripts:/app/scripts:ro

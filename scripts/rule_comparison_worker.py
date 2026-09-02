@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import multiprocessing
 import os
+import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -20,6 +22,65 @@ from app.services.rule_comparison_service import (
 
 
 LOG = logging.getLogger("rule-comparison-worker")
+
+
+def _compute_job_to_file(
+    filename: str, path: str, alternative_rule: str, result_path: str
+) -> None:
+    """Compute in a disposable child process and persist its small result."""
+
+    try:
+        result = _compute_rule_comparison(
+            filename, Path(path), alternative_rule
+        )
+        payload = {"result": result}
+    except Exception as exc:
+        payload = {"error": f"{exc.__class__.__name__}: {exc}"}
+    Path(result_path).write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _compute_with_timeout(
+    filename: str,
+    path: Path,
+    alternative_rule: str,
+    timeout_seconds: int,
+) -> dict:
+    if timeout_seconds <= 0:
+        return _compute_rule_comparison(filename, path, alternative_rule)
+
+    fd, result_path = tempfile.mkstemp(prefix="rule-comparison-", suffix=".json")
+    os.close(fd)
+    try:
+        context = multiprocessing.get_context("spawn")
+        process = context.Process(
+            target=_compute_job_to_file,
+            args=(filename, str(path), alternative_rule, result_path),
+        )
+        process.start()
+        process.join(timeout_seconds)
+        if process.is_alive():
+            process.terminate()
+            process.join(10)
+            if process.is_alive():
+                process.kill()
+                process.join()
+            minutes = max(1, round(timeout_seconds / 60))
+            minute_word = "minute" if minutes == 1 else "minutes"
+            raise TimeoutError(
+                "This comparison is too expensive to compute safely on this "
+                f"server (time limit: {minutes} {minute_word})."
+            )
+
+        payload = json.loads(Path(result_path).read_text(encoding="utf-8"))
+        if payload.get("error"):
+            raise RuntimeError(payload["error"])
+        if "result" not in payload:
+            raise RuntimeError(
+                f"Computation process exited without a result (exit code {process.exitcode})."
+            )
+        return payload["result"]
+    finally:
+        Path(result_path).unlink(missing_ok=True)
 
 
 def _claim_next_job(stale_after_seconds: int) -> int | None:
@@ -54,7 +115,7 @@ def _claim_next_job(stale_after_seconds: int) -> int | None:
         return job.id
 
 
-def _process_job(job_id: int) -> None:
+def _process_job(job_id: int, timeout_seconds: int = 0) -> None:
     try:
         # Read the immutable inputs, then release the database connection while
         # the CPU-heavy rule engine runs (potentially for many minutes).
@@ -76,7 +137,9 @@ def _process_job(job_id: int) -> None:
             alternative_rule = job.alternative_rule
 
         LOG.info("Computing %s for %s", alternative_rule, filename)
-        result = _compute_rule_comparison(filename, path, alternative_rule)
+        result = _compute_with_timeout(
+            filename, path, alternative_rule, timeout_seconds
+        )
         if not result.get("ok"):
             raise RuntimeError(result.get("message") or "Comparison is unavailable.")
 
@@ -122,14 +185,30 @@ def _process_job(job_id: int) -> None:
                 job.last_error = str(exc)[:4000]
 
 
-def run(*, once: bool, poll_seconds: float, stale_after_seconds: int) -> None:
+def run(
+    *,
+    once: bool,
+    poll_seconds: float,
+    stale_after_seconds: int,
+    max_jobs_per_process: int = 0,
+    job_timeout_seconds: int = 0,
+) -> None:
     ensure_runtime_schema()
     Base.metadata.create_all(engine)
+    completed_jobs = 0
     while True:
         job_id = _claim_next_job(stale_after_seconds)
         if job_id is not None:
-            _process_job(job_id)
-            if once:
+            _process_job(job_id, timeout_seconds=job_timeout_seconds)
+            completed_jobs += 1
+            if once or (
+                max_jobs_per_process > 0
+                and completed_jobs >= max_jobs_per_process
+            ):
+                LOG.info(
+                    "Worker process completed %s job(s); exiting to release memory",
+                    completed_jobs,
+                )
                 return
             continue
         if once:
@@ -150,6 +229,21 @@ def main() -> None:
         type=int,
         default=int(os.environ.get("RULE_COMPARISON_STALE_SECONDS", "21600")),
     )
+    parser.add_argument(
+        "--max-jobs-per-process",
+        type=int,
+        default=int(os.environ.get("RULE_COMPARISON_MAX_JOBS_PER_PROCESS", "1")),
+        help=(
+            "Exit after this many completed jobs so the container supervisor "
+            "can start a clean process and reclaim memory; 0 disables recycling."
+        ),
+    )
+    parser.add_argument(
+        "--job-timeout-seconds",
+        type=int,
+        default=int(os.environ.get("RULE_COMPARISON_JOB_TIMEOUT_SECONDS", "900")),
+        help="Fail and stop one computation after this many seconds; 0 disables.",
+    )
     args = parser.parse_args()
     logging.basicConfig(
         level=logging.INFO,
@@ -159,6 +253,8 @@ def main() -> None:
         once=args.once,
         poll_seconds=max(0.25, args.poll_seconds),
         stale_after_seconds=max(60, args.stale_after_seconds),
+        max_jobs_per_process=max(0, args.max_jobs_per_process),
+        job_timeout_seconds=max(0, args.job_timeout_seconds),
     )
 
 

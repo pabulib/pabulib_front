@@ -12,6 +12,7 @@ from app.services.rule_comparison_queue import (
     enqueue_rule_comparison,
     find_rule_comparison_job,
     job_payload,
+    queue_capacity_message,
 )
 
 
@@ -109,6 +110,35 @@ class RuleComparisonQueueTests(unittest.TestCase):
                     alternative_rule="phragmen",
                 )
             )
+
+    def test_queue_capacity_limits_active_jobs_per_file(self):
+        with self.Session.begin() as session:
+            pb_file = session.query(PBFile).filter_by(id=self.file_id).one()
+            enqueue_rule_comparison(
+                session=session, pb_file=pb_file, alternative_rule="phragmen"
+            )
+            enqueue_rule_comparison(
+                session=session, pb_file=pb_file, alternative_rule="equalshares"
+            )
+            self.assertIsNotNone(
+                queue_capacity_message(session=session, file_id=self.file_id)
+            )
+
+    def test_timeout_failure_is_not_offered_for_automatic_retry(self):
+        with self.Session.begin() as session:
+            pb_file = session.query(PBFile).filter_by(id=self.file_id).one()
+            job = enqueue_rule_comparison(
+                session=session, pb_file=pb_file, alternative_rule="phragmen"
+            )
+            job.status = "failed"
+            job.last_error = (
+                "This comparison is too expensive to compute safely on this "
+                "server (time limit: 15 minutes)."
+            )
+            payload = job_payload(job)
+            self.assertTrue(payload["too_expensive"])
+            self.assertFalse(payload["retryable"])
+            self.assertEqual(payload["message"], job.last_error)
 
 
 if __name__ == "__main__":

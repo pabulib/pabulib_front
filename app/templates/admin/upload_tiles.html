@@ -259,6 +259,7 @@
       data-title="{{ t.title|e }}"
       data-desc="{{ t.description|e }}"
       data-file="{{ t.file_name|e }}"
+      data-preview-url="{{ url_for('admin.upload_tiles_preview', name=t.file_name) }}"
       data-exists="{{ '1' if t.exists_conflict else '' }}"
       data-valid="{{ '1' if t.validation.valid else '0' }}"
       data-validation-state="{{ validation_state }}"
@@ -411,6 +412,7 @@
         {# Action buttons column #}
         <div class="flex flex-col items-center gap-2 ml-2">
           <button class="p-2 rounded-md border border-slate-300 hover:bg-slate-50 preview-one" data-file="{{ t.file_name|e }}" title="Preview" type="button" onclick="event.stopPropagation()">👁</button>
+          <button class="p-2 rounded-md border border-slate-300 hover:bg-slate-50 share-preview-one" data-file="{{ t.file_name|e }}" data-preview-url="{{ url_for('admin.upload_tiles_preview', name=t.file_name) }}" title="Copy preview link" aria-label="Copy preview link" type="button" onclick="event.stopPropagation()">🔗</button>
           <a class="p-2 rounded-md border border-slate-300 hover:bg-slate-50" title="Download" href="{{ url_for('admin.upload_tiles_download', name=t.file_name) }}">⬇</a>
           <div class="flex flex-col items-center gap-1">
             <button class="p-2 rounded-md border border-slate-300 hover:bg-slate-50 ingest-one" data-file="{{ t.file_name|e }}" title="Upload" type="button">⤴</button>
@@ -440,9 +442,12 @@
         <span class="text-base font-bold text-slate-900" id="previewModalTitle">Preview</span>
         <span class="ml-2 text-xs font-mono text-slate-400" id="previewModalFile"></span>
       </div>
-      <button id="previewModalClose" type="button" class="ml-4 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Close">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
+      <div class="ml-4 flex items-center gap-2">
+        <button id="previewModalShare" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" title="Copy a link for another admin">🔗 <span>Copy link</span></button>
+        <button id="previewModalClose" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
     </div>
     {# Modal body #}
     <div class="overflow-y-auto flex-1 px-5 py-4" id="previewModalBody">
@@ -587,10 +592,14 @@
   const loading = document.getElementById('previewModalLoading');
   const content = document.getElementById('previewModalContent');
   const errEl   = document.getElementById('previewModalError');
+  const shareBtn = document.getElementById('previewModalShare');
+  const listUrl = {{ url_for('admin.upload_tiles')|tojson }};
+  const initialPreview = {{ initial_preview|default(none)|tojson }};
 
   function closeModal(){
     modal.classList.add('hidden');
     document.body.style.overflow = '';
+    window.history.replaceState({}, '', listUrl);
   }
   document.getElementById('previewModalClose').addEventListener('click', closeModal);
   modal.addEventListener('click', function(e){ if(e.target === modal) closeModal(); });
@@ -604,7 +613,28 @@
     projectLimit: 5,
     voteLimit: 5,
     defaultPreviewRows: 5,
+    shareUrl: null,
   };
+
+  async function copyPreviewLink(url, button){
+    const absoluteUrl = new URL(url, window.location.origin).href;
+    try {
+      await navigator.clipboard.writeText(absoluteUrl);
+    } catch (_) {
+      const input = document.createElement('textarea');
+      input.value = absoluteUrl;
+      input.style.position = 'fixed';
+      input.style.opacity = '0';
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      input.remove();
+    }
+    const label = button.querySelector('span');
+    const oldText = label ? label.textContent : button.textContent;
+    if(label) label.textContent = 'Copied'; else button.textContent = '✓';
+    window.setTimeout(()=>{ if(label) label.textContent = oldText; else button.textContent = '🔗'; }, 1600);
+  }
 
   function buildTable(sectionKey, columns, rows, totalCount, label, currentLimit, defaultPreviewRows){
     const previewCount = rows.length;
@@ -681,11 +711,12 @@
     renderPreview(data);
   }
 
-  async function openPreview(fname, titleText){
+  async function openPreview(fname, titleText, shareUrl, updateHistory = true){
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     previewState.file = fname;
     previewState.title = titleText || fname;
+    previewState.shareUrl = shareUrl;
     previewState.projectLimit = previewState.defaultPreviewRows;
     previewState.voteLimit = previewState.defaultPreviewRows;
     title.textContent = titleText || fname;
@@ -694,6 +725,9 @@
     content.classList.add('hidden');
     content.innerHTML = '';
     errEl.classList.add('hidden');
+    if(updateHistory && shareUrl){
+      window.history.pushState({}, '', shareUrl);
+    }
 
     try {
       await loadPreviewData();
@@ -712,9 +746,33 @@
       const tile = btn.closest('.tile-preview');
       const fname = btn.dataset.file;
       const titleText = tile ? (tile.dataset.title || fname) : fname;
-      openPreview(fname, titleText);
+      const shareUrl = tile ? tile.dataset.previewUrl : null;
+      openPreview(fname, titleText, shareUrl);
     });
   });
+
+  document.querySelectorAll('.share-preview-one').forEach(btn => {
+    btn.addEventListener('click', function(e){
+      e.stopPropagation();
+      copyPreviewLink(btn.dataset.previewUrl, btn);
+    });
+  });
+
+  shareBtn.addEventListener('click', function(){
+    if(previewState.shareUrl) copyPreviewLink(previewState.shareUrl, shareBtn);
+  });
+
+  window.addEventListener('popstate', function(){
+    if(!window.location.pathname.includes('/admin/upload/preview/')){
+      modal.classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+  });
+
+  if(initialPreview){
+    const shareUrl = window.location.pathname + window.location.search;
+    openPreview(initialPreview.file, initialPreview.title, shareUrl, false);
+  }
 
   content.addEventListener('click', async function(e){
     const btn = e.target.closest('[data-preview-action]');

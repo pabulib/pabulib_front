@@ -2105,7 +2105,7 @@ body.search.has-newsletter-banner .info-panel{
 .tile-header .tag.new{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
 .tile-header .tag.geo{color:#0369a1;background:#e0f2fe;border-color:#bae6fd}
 .tile-header .tag.category{color:#c2410c;background:#ffedd5;border-color:#fed7aa}
-.tile-header .tag.beneficiaries{color:#7c2d12;background:#fef3c7;border-color:#fde68a}
+.tile-header .tag.beneficiaries{color:#6d28d9;background:#f5f3ff;border-color:#c4b5fd}
 
 /* Compact badges for use in sidebar next to filter checkboxes */
 .badge{
@@ -2119,7 +2119,7 @@ body.search.has-newsletter-banner .info-panel{
 }
 .badge.geo{color:#0369a1;background:#e0f2fe;border-color:#bae6fd}
 .badge.category{color:#c2410c;background:#ffedd5;border-color:#fed7aa}
-.badge.beneficiaries{color:#7c2d12;background:#fef3c7;border-color:#fde68a}
+.badge.beneficiaries{color:#6d28d9;background:#f5f3ff;border-color:#c4b5fd}
 .badge.new{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
 .sidebar .checkbox .badge{
   margin-left:4px;

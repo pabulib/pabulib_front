@@ -212,6 +212,10 @@
         </div>
         <div class="newsletter-banner-form-wrap relative lg:min-w-[760px]">
           <form id="newsletterBannerForm" class="newsletter-banner-form flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;">
+              <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+            </div>
+            <input type="hidden" name="form_token" value="{{ newsletter_form_token }}" />
             <input type="text" name="name" required placeholder="Your name" maxlength="120" class="newsletter-banner-input min-w-0 flex-1 rounded-md border border-indigo-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
             <input type="email" name="email" required placeholder="you@example.org" class="newsletter-banner-input min-w-0 flex-1 rounded-md border border-indigo-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
             <input type="hidden" name="source" value="site-banner" />

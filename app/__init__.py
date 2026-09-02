@@ -173,8 +173,14 @@ def create_app():
     @app.context_processor
     def inject_security_tokens():
         from .utils.security import get_admin_csrf_token
+        from .utils.newsletter_security import create_newsletter_form_token
 
         is_admin_request = (request.endpoint or "").startswith("admin.") or request.path.startswith("/admin")
-        return {"admin_csrf_token": get_admin_csrf_token() if is_admin_request else ""}
+        return {
+            "admin_csrf_token": get_admin_csrf_token() if is_admin_request else "",
+            "newsletter_form_token": (
+                "" if is_admin_request else create_newsletter_form_token()
+            ),
+        }
 
     return app

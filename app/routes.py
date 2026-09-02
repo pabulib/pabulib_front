@@ -45,6 +45,8 @@ from .models import (
     NewsletterSubscriber,
     NewsletterTemplate,
     PBFile,
+    PBRuleComparison,
+    PBRuleComparisonJob,
     UploadMailLog,
 )
 from .routes_admin import _format_preview_tile  # reuse tile formatting
@@ -88,6 +90,7 @@ from .services.newsletter_service import (
 )
 from .services.visualization_service import get_or_compute_visualization_data
 from .services.rule_comparison_service import (
+    RULE_ENGINE_VERSION,
     get_or_compute_rule_comparison,
     normalize_rule_id,
     recorded_rule_comparison_blocker,
@@ -97,16 +100,18 @@ from .services.rule_comparison_queue import (
     enqueue_rule_comparison,
     find_rule_comparison_job,
     job_payload,
+    queue_capacity_message,
 )
 from .utils.file_helpers import is_safe_filename as _is_safe_filename
 from .utils.filename_normalization import normalize_storage_filename
 from .utils.formatting import format_int as _format_int
-from .utils.load_pb_file import parse_pb_lines
+from .utils.load_pb_file import parse_pb_file_preview, parse_pb_lines
 from .utils.pb_utils import parse_comments_from_meta as _parse_comments_from_meta
 from .utils.pb_utils import pb_depreciated_folder as _pb_depreciated_folder
 from .utils.pb_utils import pb_folder as _pb_folder
 from .utils.pb_utils import parse_pb_to_tile as _parse_pb_to_tile
 from .utils.security import log_security_event as _log_security_event
+from .utils.newsletter_security import validate_newsletter_form as _validate_newsletter_form
 from .utils.webpage_name_batch import (
     BatchFileWebpageInfo,
     collisions_to_payload as _collisions_to_payload,
@@ -1263,12 +1268,38 @@ def newsletter_page():
 
 
 @bp.post("/newsletter/signup")
-@limiter.limit("8/minute; 80/day")
+@limiter.limit("5/hour; 15/day")
 def newsletter_signup():
     try:
         payload = request.get_json(force=True, silent=True) or {}
     except Exception:
         payload = {}
+
+    form_values = payload if payload else request.form
+    form_is_valid, form_error = _validate_newsletter_form(form_values)
+    if not form_is_valid:
+        _log_security_event(
+            current_app.logger,
+            "newsletter_signup_rejected",
+            reason=form_error,
+        )
+        if form_error == "bot":
+            # Do not teach honeypot-aware bots which field exposed them.
+            return jsonify(
+                {
+                    "ok": True,
+                    "message": "Almost done. Please check your email and confirm your signup.",
+                }
+            )
+        return (
+            jsonify(
+                {
+                    "ok": False,
+                    "error": "The signup form expired. Please refresh the page and try again.",
+                }
+            ),
+            400,
+        )
 
     email = (payload.get("email") or request.form.get("email") or "").strip().lower()
     name = (payload.get("name") or request.form.get("name") or "").strip()
@@ -3477,13 +3508,13 @@ def preview_file(filename: str):
         )
         path = Path(file_row.path)
         checker_validation = _load_checker_validation_payload(file_row, cache_row)
+        rule_catalog = _rule_catalog_with_status(s, file_row)
     if not _is_safe_pb_record_path(path):
         abort(404)
+    VOTES_PREVIEW_LIMIT = 200
     try:
-        with path.open("r", encoding="utf-8", newline="") as f:
-            lines = [line.rstrip("\n") for line in f]
-        meta, projects, votes, votes_in_projects, scores_in_projects = parse_pb_lines(
-            lines
+        meta, projects, votes, votes_in_projects, scores_in_projects = (
+            parse_pb_file_preview(path, vote_limit=VOTES_PREVIEW_LIMIT)
         )
     except Exception as e:
         abort(400, description=f"Failed to parse file: {e}")
@@ -3575,10 +3606,10 @@ def preview_file(filename: str):
     ]
     vote_columns = _order_columns(list(vote_keys_set), preferred_vote_cols)
 
-    # For very large votes tables, show only first N by default; can expand on client
-    VOTES_PREVIEW_LIMIT = 200
-    total_votes_count = len(vote_rows)
-    votes_preview = vote_rows[:VOTES_PREVIEW_LIMIT]
+    # Only the rendered prefix is parsed; the indexed file record provides the
+    # full count without making every preview request scan the complete dataset.
+    total_votes_count = max(int(file_row.num_votes or 0), len(vote_rows))
+    votes_preview = vote_rows
     votes_truncated = total_votes_count > VOTES_PREVIEW_LIMIT
 
     # Basic counts for header
@@ -3670,7 +3701,69 @@ def preview_file(filename: str):
         counts=counts,
         checker=checker_info,
         version_history=version_history,
-        rule_catalog=supported_rule_catalog(file_row.rule_raw),
+        rule_catalog=rule_catalog,
+    )
+
+
+def _rule_catalog_with_status(session, pb_file: PBFile) -> list[dict[str, Any]]:
+    catalog = supported_rule_catalog(pb_file.rule_raw)
+    cached_rules = {
+        rule
+        for (rule,) in (
+            session.query(PBRuleComparison.alternative_rule)
+            .filter(
+                PBRuleComparison.file_id == pb_file.id,
+                PBRuleComparison.engine_version == RULE_ENGINE_VERSION,
+                PBRuleComparison.file_mtime == pb_file.file_mtime,
+            )
+            .all()
+        )
+    }
+    jobs = {
+        job.alternative_rule: job
+        for job in (
+            session.query(PBRuleComparisonJob)
+            .filter(
+                PBRuleComparisonJob.file_id == pb_file.id,
+                PBRuleComparisonJob.engine_version == RULE_ENGINE_VERSION,
+                PBRuleComparisonJob.file_mtime == pb_file.file_mtime,
+            )
+            .all()
+        )
+    }
+    for rule in catalog:
+        rule_id = rule["id"]
+        if rule.get("same_as_recorded"):
+            status = "recorded"
+        elif rule_id in cached_rules:
+            status = "ready"
+        elif rule_id in jobs:
+            status = jobs[rule_id].status
+        else:
+            status = "not_requested"
+        rule["status"] = status
+    return catalog
+
+
+@bp.get("/preview/<path:filename>/rule-comparison-status")
+def preview_rule_comparison_status(filename: str):
+    """Return cache/queue status for every alternative without enqueuing work."""
+    if not _is_safe_filename(filename):
+        abort(400, description="Invalid filename")
+    with get_session() as session:
+        pb_file = (
+            session.query(PBFile)
+            .filter(PBFile.file_name == filename, PBFile.is_current == True)  # noqa: E712
+            .one_or_none()
+        )
+        if pb_file is None:
+            abort(404)
+        catalog = _rule_catalog_with_status(session, pb_file)
+    return jsonify(
+        {
+            "ok": True,
+            "rules": {rule["id"]: rule["status"] for rule in catalog},
+        }
     )
 
 
@@ -3688,8 +3781,8 @@ def preview_rule_comparison(filename: str):
     # from that UI continue to receive the JSON API response below.
     if request.method == "GET" and request.headers.get("Sec-Fetch-Dest") == "document":
         return redirect(
-            url_for("main.preview_file", filename=filename, rule=alternative_rule)
-            + "#comparison"
+            url_for("main.preview_file", filename=filename)
+            + f"#comparison?rule={alternative_rule}"
         )
 
     with get_session() as session:
@@ -3752,18 +3845,47 @@ def preview_rule_comparison(filename: str):
             ), 400
 
         if comparison.get("cache_pending"):
-            if request.method == "POST":
+            job = find_rule_comparison_job(
+                session=session,
+                file_id=pb_file.id,
+                alternative_rule=alternative_rule,
+            )
+
+            # Opening the comparison tab is an explicit request for this
+            # result. Queue a cache miss automatically so the UI never ends in
+            # a dead "not precomputed" state. Active jobs remain idempotent;
+            # failed jobs still require the explicit retry button to avoid an
+            # endless retry loop for unsupported or broken inputs.
+            # Cache misses are durable background jobs. The request never
+            # performs the expensive calculation itself; the resource-limited
+            # worker processes jobs independently from the website.
+            should_enqueue = (
+                request.method == "POST"
+                or job is None
+                or job.file_mtime != pb_file.file_mtime
+                or job.status == "complete"
+            )
+            if should_enqueue:
+                capacity_message = queue_capacity_message(
+                    session=session, file_id=pb_file.id
+                )
+                if capacity_message:
+                    return jsonify(
+                        {
+                            "ok": False,
+                            "supported": False,
+                            "cache_pending": False,
+                            "job_status": "busy",
+                            "alternative_rule": alternative_rule,
+                            "message": capacity_message,
+                        }
+                    ), 429
                 job = enqueue_rule_comparison(
                     session=session,
                     pb_file=pb_file,
                     alternative_rule=alternative_rule,
                 )
                 return jsonify(job_payload(job)), 202
-            job = find_rule_comparison_job(
-                session=session,
-                file_id=pb_file.id,
-                alternative_rule=alternative_rule,
-            )
             if job is not None and job.file_mtime == pb_file.file_mtime:
                 status = job_payload(job)
                 return jsonify(status), 202 if status.get("cache_pending") else 200

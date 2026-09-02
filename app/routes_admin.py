@@ -2318,9 +2318,16 @@ def _format_preview_tile(tile: dict) -> dict:
     }
 
 
-@bp.get("/admin/upload")
-def upload_tiles():
+def _render_upload_tiles(*, preview_name: str | None = None):
     tiles = _list_tmp_tiles()
+    initial_preview = None
+    if preview_name is not None:
+        initial_preview = next(
+            (t for t in tiles if t.get("file_name") == preview_name), None
+        )
+        if initial_preview is None:
+            abort(404)
+
     settings = _load_upload_settings()
     checker_version = None
     try:
@@ -2374,7 +2381,28 @@ def upload_tiles():
         count=len(tiles),
         upload_settings=settings,
         checker_version=checker_version,
+        initial_preview=(
+            {
+                "file": initial_preview.get("file_name", ""),
+                "title": initial_preview.get("title", ""),
+            }
+            if initial_preview
+            else None
+        ),
     )
+
+
+@bp.get("/admin/upload")
+def upload_tiles():
+    return _render_upload_tiles()
+
+
+@bp.get("/admin/upload/preview/<path:name>")
+def upload_tiles_preview(name: str):
+    """Open a waiting-room file preview at an admin-shareable URL."""
+    if not name or "/" in name or ".." in name or not name.endswith(".pb"):
+        abort(404)
+    return _render_upload_tiles(preview_name=name)
 
 
 @bp.post("/admin/upload")

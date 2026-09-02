@@ -280,14 +280,20 @@
           <h2 class="pv-compare-title">Compare allocation rules</h2>
           <p class="pv-compare-subtitle">See how the recorded outcome changes under a selected alternative rule.</p>
         </div>
-        <label class="pv-compare-rule-picker">
-          <span>Alternative rule</span>
-          <select id="pv-compare-rule">
-            {% for rule in rule_catalog %}
-            <option value="{{ rule.id }}" {{ 'disabled' if rule.same_as_recorded else '' }} {{ 'selected' if rule.availability == 'available' and not rule.same_as_recorded else '' }}>{{ rule.label }}{% if rule.same_as_recorded %} — recorded rule{% elif rule.availability == 'development' %} — development in progress{% endif %}</option>
-            {% endfor %}
-          </select>
-        </label>
+        <div class="pv-compare-controls">
+          <label class="pv-compare-rule-picker">
+            <span>Alternative rule</span>
+            <select id="pv-compare-rule">
+              {% for rule in rule_catalog %}
+              {% set status_icon = {'ready':'✓', 'pending':'◷', 'running':'◷', 'failed':'×', 'recorded':'—'}.get(rule.status, '·') %}
+              {% set option_label %}{{ rule.label }}{% if rule.same_as_recorded %} — recorded rule{% elif rule.availability == 'development' %} — development in progress{% endif %}{% endset %}
+              <option value="{{ rule.id }}" data-label="{{ option_label|trim }}" data-status="{{ rule.status }}" {{ 'disabled' if rule.same_as_recorded else '' }}>{{ status_icon }} {{ option_label|trim }}</option>
+              {% endfor %}
+            </select>
+            <small class="pv-rule-status-key">✓ ready · ◷ queued/running · × unavailable</small>
+          </label>
+          <button type="button" id="pv-compare-share" class="pv-compare-share" title="Copy a link to this rule comparison">🔗 <span>Copy link</span></button>
+        </div>
       </div>
 
       <div class="pv-beta-banner">
@@ -394,6 +400,10 @@ html,body.preview{overflow-x:hidden;}
 .pv-top-link:hover{text-decoration:underline;}
 .pv-compare-rule-picker{display:flex;flex-direction:column;gap:5px;min-width:240px;font-size:12px;font-weight:700;color:#475569;}
 .pv-compare-rule-picker select{border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:8px 30px 8px 10px;color:#0f172a;font-size:14px;font-weight:600;}
+.pv-rule-status-key{color:#64748b;font-size:10px;font-weight:500;line-height:1.2;}
+.pv-compare-controls{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;}
+.pv-compare-share{height:38px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:0 12px;color:#334155;font-size:12px;font-weight:700;white-space:nowrap;}
+.pv-compare-share:hover{background:#f8fafc;border-color:#94a3b8;}
 
 /* Card */
 .pv-card{background:#fff;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.08),0 4px 16px rgba(0,0,0,.05);margin-bottom:16px;max-width:100%;overflow:hidden;}
@@ -628,13 +638,27 @@ let pvComparisonLoading = false;
 let pvComparisonPollTimer = null;
 
 function pvNormalizeTabId(tabId) {
-  const value = String(tabId || '').replace(/^#/, '').trim().toLowerCase();
+  const value = String(tabId || '').replace(/^#/, '').split('?', 1)[0].trim().toLowerCase();
   if (value === 'comparison' || value === 'compare') return 'compare';
   return 'data';
 }
 
 function pvTabAnchor(tabId) {
   return pvNormalizeTabId(tabId) === 'compare' ? 'comparison' : 'preview';
+}
+
+function pvUpdateLocationForTab(tabId) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('rule');
+  if (pvNormalizeTabId(tabId) === 'compare') {
+    const selectedRule = document.getElementById('pv-compare-rule')?.value;
+    url.hash = selectedRule
+      ? `comparison?rule=${encodeURIComponent(selectedRule)}`
+      : 'comparison';
+  } else {
+    url.hash = 'preview';
+  }
+  history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 function pvSwitchTab(tabId, updateHash = true) {
@@ -649,12 +673,10 @@ function pvSwitchTab(tabId, updateHash = true) {
     panel.hidden = !active;
   });
   if (updateHash) {
-    const anchor = pvTabAnchor(normalizedTabId);
-    if (window.location.hash !== `#${anchor}`) {
-      history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${anchor}`);
-    }
+    pvUpdateLocationForTab(normalizedTabId);
   }
   if (normalizedTabId === 'compare') {
+    pvRefreshRuleStatuses();
     pvLoadRuleComparison(false);
   } else if (window.pvFrozenUpdaters) {
     window.pvFrozenUpdaters.forEach(fn => fn());
@@ -662,7 +684,14 @@ function pvSwitchTab(tabId, updateHash = true) {
 }
 
 function pvSwitchTabFromHash() {
-  pvSwitchTab(window.location.hash || 'preview', false);
+  const tabId = window.location.hash || 'preview';
+  const locationRule = pvRuleFromLocation();
+  const ruleSelect = document.getElementById('pv-compare-rule');
+  if (ruleSelect && locationRule && Array.from(ruleSelect.options).some(option => option.value === locationRule)) {
+    ruleSelect.value = locationRule;
+  }
+  pvSwitchTab(tabId, false);
+  pvUpdateLocationForTab(tabId);
 }
 
 function pvExpand(el) {
@@ -814,7 +843,7 @@ async function pvLoadRuleComparison(forceRefresh, compute = false) {
       pvComparisonPollTimer = setTimeout(() => {
         pvComparisonPollTimer = null;
         pvLoadRuleComparison(true, false);
-      }, 3000);
+      }, 5000);
       return;
     }
     if (data.cache_pending) {
@@ -822,7 +851,7 @@ async function pvLoadRuleComparison(forceRefresh, compute = false) {
       throw new Error(data.message || 'This comparison has not been queued yet.');
     }
     if (!data.ok || !data.supported) {
-      if (data.developing || data.job_status === 'failed') {
+      if (data.developing || (data.job_status === 'failed' && data.retryable !== false)) {
         document.getElementById('pv-compare-compute-wrap').hidden = false;
       }
       throw new Error(data.message || 'Rule comparison is not available for this file.');
@@ -837,16 +866,97 @@ async function pvLoadRuleComparison(forceRefresh, compute = false) {
 }
 
 const pvRuleSelect = document.getElementById('pv-compare-rule');
-const pvInitialRule = new URLSearchParams(window.location.search).get('rule');
+const pvRuleStatusMeta = {
+  ready: {icon: '✓'},
+  pending: {icon: '◷'},
+  running: {icon: '◷'},
+  complete: {icon: '◷'},
+  failed: {icon: '×'},
+  recorded: {icon: '—'},
+  not_requested: {icon: '·'},
+};
+
+function pvSetRuleOptionStatus(option, status) {
+  if (!option) return;
+  const normalizedStatus = pvRuleStatusMeta[status] ? status : 'not_requested';
+  option.dataset.status = normalizedStatus;
+  option.textContent = `${pvRuleStatusMeta[normalizedStatus].icon} ${option.dataset.label}`;
+}
+
+async function pvRefreshRuleStatuses() {
+  if (!pvRuleSelect) return;
+  try {
+    const response = await fetch({{ url_for('main.preview_rule_comparison_status', filename=filename)|tojson }});
+    const data = await response.json();
+    if (!response.ok || !data.ok) return;
+    Object.entries(data.rules || {}).forEach(([rule, status]) => {
+      pvSetRuleOptionStatus(Array.from(pvRuleSelect.options).find(option => option.value === rule), status);
+    });
+  } catch (_) {
+    // Status decoration is supplementary; comparison loading remains primary.
+  }
+}
+
+function pvRuleFromLocation() {
+  const hash = window.location.hash.replace(/^#/, '');
+  const hashQuery = hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '';
+  return new URLSearchParams(hashQuery).get('rule')
+    || new URLSearchParams(window.location.search).get('rule');
+}
+const pvInitialRule = pvRuleFromLocation();
+
+function pvComparisonShareUrl() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('rule');
+  url.hash = pvRuleSelect?.value
+    ? `comparison?rule=${encodeURIComponent(pvRuleSelect.value)}`
+    : 'comparison';
+  return url;
+}
+
+function pvSyncComparisonUrl() {
+  pvUpdateLocationForTab('compare');
+}
+
 if (pvRuleSelect && pvInitialRule && Array.from(pvRuleSelect.options).some(option => option.value === pvInitialRule)) {
   pvRuleSelect.value = pvInitialRule;
+} else if (pvRuleSelect) {
+  const preferredOption = Array.from(pvRuleSelect.options).find(option => (
+    !option.disabled && option.dataset.status === 'ready'
+  )) || Array.from(pvRuleSelect.options).find(option => (
+    !option.disabled && ['running', 'pending'].includes(option.dataset.status)
+  )) || Array.from(pvRuleSelect.options).find(option => !option.disabled);
+  if (preferredOption) pvRuleSelect.value = preferredOption.value;
 }
 pvRuleSelect?.addEventListener('change', () => {
+  pvSyncComparisonUrl();
   pvLoadRuleComparison(true);
+});
+document.getElementById('pv-compare-share')?.addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const label = button.querySelector('span');
+  const shareUrl = pvComparisonShareUrl().href;
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+  } catch (_) {
+    const input = document.createElement('textarea');
+    input.value = shareUrl;
+    input.style.position = 'fixed';
+    input.style.opacity = '0';
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    input.remove();
+  }
+  label.textContent = 'Copied';
+  window.setTimeout(() => { label.textContent = 'Copy link'; }, 1600);
 });
 document.getElementById('pv-compare-compute')?.addEventListener('click', () => {
   pvLoadRuleComparison(true, true);
 });
+window.setInterval(() => {
+  if (!document.getElementById('pv-panel-compare')?.hidden) pvRefreshRuleStatuses();
+}, 15000);
 
 function pvInitFrozenHeader(sectionId) {
   const scrollEl = document.getElementById(sectionId + '-scroll');
