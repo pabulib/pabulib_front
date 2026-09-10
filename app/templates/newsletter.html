@@ -21,6 +21,9 @@
       <input type="text" name="name" required placeholder="Your name" maxlength="120" class="newsletter-input">
       <input type="email" name="email" required placeholder="you@example.org" class="newsletter-input">
       <input type="hidden" name="source" value="newsletter-page">
+      {% if newsletter_turnstile_site_key %}
+      <div class="newsletter-turnstile newsletter-turnstile-page cf-turnstile" data-sitekey="{{ newsletter_turnstile_site_key }}" data-action="newsletter_signup" data-appearance="interaction-only" data-size="normal" data-theme="light"></div>
+      {% endif %}
       <button type="submit" class="newsletter-primary-button">Sign up</button>
     </form>
     <p id="newsletterPageMessage" class="newsletter-message"></p>
@@ -73,6 +76,10 @@
         message.classList.add('is-error');
         message.textContent = error.message || 'Please try again.';
       } finally {
+        if (window.turnstile) {
+          const widget = form.querySelector('.cf-turnstile');
+          if (widget) window.turnstile.reset(widget);
+        }
         if (button) {
           button.disabled = false;
           button.textContent = originalText;

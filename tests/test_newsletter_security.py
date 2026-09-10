@@ -1,4 +1,5 @@
 import time
+from unittest.mock import Mock, patch
 
 from flask import Flask
 from itsdangerous import URLSafeTimedSerializer
@@ -7,6 +8,7 @@ from app.utils.newsletter_security import (
     FORM_TOKEN_SALT,
     create_newsletter_form_token,
     validate_newsletter_form,
+    validate_turnstile,
 )
 
 
@@ -50,3 +52,51 @@ def test_newsletter_form_rejects_tampering_and_instant_submission():
             False,
             "invalid",
         )
+
+
+def test_turnstile_is_optional_when_unconfigured():
+    app = _app()
+    with app.app_context():
+        assert validate_turnstile({}) == (True, "disabled")
+
+
+def test_turnstile_rejects_missing_and_invalid_tokens():
+    app = _app()
+    app.config.update(TURNSTILE_SITE_KEY="site", TURNSTILE_SECRET_KEY="secret")
+    with app.app_context():
+        assert validate_turnstile({}) == (False, "missing")
+        result = Mock()
+        result.raise_for_status.return_value = None
+        result.json.return_value = {"success": False, "error-codes": ["invalid-input-response"]}
+        with patch("app.utils.newsletter_security.requests.post", return_value=result):
+            assert validate_turnstile({"cf-turnstile-response": "bad"}) == (
+                False,
+                "rejected",
+            )
+
+
+def test_turnstile_validates_action_and_hostname():
+    app = _app()
+    app.config.update(
+        TURNSTILE_SITE_KEY="site",
+        TURNSTILE_SECRET_KEY="secret",
+        TURNSTILE_EXPECTED_HOSTNAMES="pabulib.org,www.pabulib.org",
+    )
+    result = Mock()
+    result.raise_for_status.return_value = None
+    result.json.return_value = {
+        "success": True,
+        "action": "newsletter_signup",
+        "hostname": "pabulib.org",
+    }
+    with app.app_context(), patch(
+        "app.utils.newsletter_security.requests.post", return_value=result
+    ) as siteverify:
+        assert validate_turnstile({"cf-turnstile-response": "valid-token"}) == (
+            True,
+            "ok",
+        )
+        assert siteverify.call_args.kwargs["data"] == {
+            "secret": "secret",
+            "response": "valid-token",
+        }

@@ -76,6 +76,10 @@
       }
     </script>
     <link rel="stylesheet" href="{{ url_for('main.static', filename='styles.css') }}" />
+    {% if newsletter_turnstile_site_key %}
+    <link rel="preconnect" href="https://challenges.cloudflare.com" />
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    {% endif %}
     {% if admin_csrf_token %}
     <meta name="admin-csrf-token" content="{{ admin_csrf_token }}" />
     <script>
@@ -219,6 +223,9 @@
             <input type="text" name="name" required placeholder="Your name" maxlength="120" class="newsletter-banner-input min-w-0 flex-1 rounded-md border border-indigo-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
             <input type="email" name="email" required placeholder="you@example.org" class="newsletter-banner-input min-w-0 flex-1 rounded-md border border-indigo-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200" />
             <input type="hidden" name="source" value="site-banner" />
+            {% if newsletter_turnstile_site_key %}
+            <div class="newsletter-turnstile newsletter-turnstile-banner cf-turnstile" data-sitekey="{{ newsletter_turnstile_site_key }}" data-action="newsletter_signup" data-appearance="interaction-only" data-size="normal" data-theme="light"></div>
+            {% endif %}
             <button type="submit" class="newsletter-banner-button rounded-md bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-600">Sign up</button>
             <button type="button" id="newsletterBannerDismiss" class="newsletter-banner-button rounded-md border border-indigo-200 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-white" aria-label="Dismiss newsletter banner">Dismiss</button>
           </form>
@@ -306,6 +313,10 @@
           } catch (error) {
             showToast(error.message || 'Please try again.');
           } finally {
+            if (window.turnstile) {
+              const widget = form.querySelector('.cf-turnstile');
+              if (widget) window.turnstile.reset(widget);
+            }
             if (button) {
               button.disabled = false;
               button.textContent = originalText;

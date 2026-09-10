@@ -173,13 +173,22 @@ def create_app():
     @app.context_processor
     def inject_security_tokens():
         from .utils.security import get_admin_csrf_token
-        from .utils.newsletter_security import create_newsletter_form_token
+        from .utils.newsletter_security import (
+            create_newsletter_form_token,
+            turnstile_is_enabled,
+            turnstile_site_key,
+        )
 
         is_admin_request = (request.endpoint or "").startswith("admin.") or request.path.startswith("/admin")
         return {
             "admin_csrf_token": get_admin_csrf_token() if is_admin_request else "",
             "newsletter_form_token": (
                 "" if is_admin_request else create_newsletter_form_token()
+            ),
+            "newsletter_turnstile_site_key": (
+                turnstile_site_key()
+                if not is_admin_request and turnstile_is_enabled()
+                else ""
             ),
         }
 

@@ -111,7 +111,10 @@ from .utils.pb_utils import pb_depreciated_folder as _pb_depreciated_folder
 from .utils.pb_utils import pb_folder as _pb_folder
 from .utils.pb_utils import parse_pb_to_tile as _parse_pb_to_tile
 from .utils.security import log_security_event as _log_security_event
-from .utils.newsletter_security import validate_newsletter_form as _validate_newsletter_form
+from .utils.newsletter_security import (
+    validate_newsletter_form as _validate_newsletter_form,
+    validate_turnstile as _validate_turnstile,
+)
 from .utils.webpage_name_batch import (
     BatchFileWebpageInfo,
     collisions_to_payload as _collisions_to_payload,
@@ -1299,6 +1302,28 @@ def newsletter_signup():
                 }
             ),
             400,
+        )
+
+    turnstile_is_valid, turnstile_error = _validate_turnstile(form_values)
+    if not turnstile_is_valid:
+        _log_security_event(
+            current_app.logger,
+            "newsletter_signup_rejected",
+            reason=f"turnstile_{turnstile_error}",
+        )
+        status = 503 if turnstile_error in {"configuration", "unavailable"} else 400
+        return (
+            jsonify(
+                {
+                    "ok": False,
+                    "error": (
+                        "Spam protection is temporarily unavailable. Please try again later."
+                        if status == 503
+                        else "Please complete the anti-spam check and try again."
+                    ),
+                }
+            ),
+            status,
         )
 
     email = (payload.get("email") or request.form.get("email") or "").strip().lower()
