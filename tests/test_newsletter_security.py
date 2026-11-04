@@ -1,6 +1,7 @@
 import time
 from unittest.mock import Mock, patch
 
+import requests
 from flask import Flask
 from itsdangerous import URLSafeTimedSerializer
 
@@ -100,3 +101,57 @@ def test_turnstile_validates_action_and_hostname():
             "secret": "secret",
             "response": "valid-token",
         }
+
+
+def test_signup_blocks_unverified_requests_before_database_or_email_access():
+    from app.routes import bp
+
+    app = _app()
+    app.config.update(
+        TESTING=True,
+        RATELIMIT_ENABLED=False,
+        TURNSTILE_SITE_KEY="site",
+        TURNSTILE_SECRET_KEY="secret",
+        TURNSTILE_EXPECTED_HOSTNAMES="pabulib.org",
+    )
+    app.register_blueprint(bp)
+    serializer = URLSafeTimedSerializer("test-secret", salt=FORM_TOKEN_SALT)
+    payload = {
+        "form_token": serializer.dumps(
+            {"purpose": "newsletter-signup", "shown_at": time.time() - 5}
+        ),
+        "name": "Test",
+        "email": "test@example.org",
+    }
+    cases = [
+        (None, None, 400),
+        ("invalid", {"success": False}, 400),
+        ("used", {"success": False, "error-codes": ["timeout-or-duplicate"]}, 400),
+        ("wrong-action", {"success": True, "action": "another_form", "hostname": "pabulib.org"}, 400),
+        ("wrong-host", {"success": True, "action": "newsletter_signup", "hostname": "example.org"}, 400),
+        ("unavailable", requests.Timeout(), 503),
+    ]
+    for token, result, status in cases:
+        data = dict(payload)
+        if token:
+            data["cf-turnstile-response"] = token
+        with (
+            patch("app.utils.newsletter_security.requests.post") as siteverify,
+            patch("app.routes.get_session") as database,
+            patch("app.routes._send_confirmation_email") as email,
+            patch("app.routes._send_new_subscriber_notification") as notification,
+        ):
+            if isinstance(result, Exception):
+                siteverify.side_effect = result
+            else:
+                siteverify.return_value.json.return_value = result
+            response = app.test_client().post(
+                "/newsletter/signup", json=data, base_url="https://pabulib.org"
+            )
+            assert response.status_code == status, (token, response.get_json())
+            assert response.get_json()["ok"] is False
+            database.assert_not_called()
+            email.assert_not_called()
+            notification.assert_not_called()
+            if token is None:
+                siteverify.assert_not_called()

@@ -80,6 +80,7 @@ from .services.blog_service import (
     list_blog_tags as _list_blog_tags,
     _render_markdown as _render_markdown,
 )
+from .services.citation_service import CITATIONS_UPDATED_ON, load_citation_groups
 from .services.newsletter_service import (
     build_plain_text as _newsletter_plain_text,
     send_confirmation_email as _send_confirmation_email,
@@ -1195,41 +1196,11 @@ def blog_post_og_image(slug: str):
 
 @bp.route("/citations")
 def citations_page():
-    # Parse bib.bib and pass publications to the template
-    import bibtexparser
-
-    bib_path = Path(__file__).parent.parent / "docs" / "bib.bib"
-    publications = []
-    if bib_path.exists():
-        with open(bib_path, "r", encoding="utf-8") as bibfile:
-            bib_database = bibtexparser.load(bibfile)
-            for entry in bib_database.entries:
-                authors_raw = entry.get("author", "")
-                year = entry.get("year", "")
-                title = entry.get("title", "")
-                url = entry.get("url", "")
-                # Split authors only by " and "
-                authors_list = [
-                    a
-                    for a in authors_raw.replace("\n", " ").split(" and ")
-                    if a.strip()
-                ]
-                authors = []
-                for author in authors_list:
-                    parts = author.split()
-                    if len(parts) > 1:
-                        firstname = parts[-1]
-                        firstname = firstname.replace(",", " ")
-                        surname = parts[0]
-                        surname = surname.replace(",", " ")
-                        authors.append(f"{firstname[0]}. {surname}")
-                    elif parts:
-                        authors.append(parts[0])
-                authors_str = ", ".join(authors)
-                publications.append(
-                    {"authors": authors_str, "year": year, "title": title, "url": url}
-                )
-    return render_template("citations.html", publications=publications)
+    return render_template(
+        "citations.html",
+        citation_groups=load_citation_groups(),
+        citations_updated_on=CITATIONS_UPDATED_ON,
+    )
 
 
 @bp.get("/publications")

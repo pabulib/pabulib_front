@@ -22,11 +22,11 @@
       <input type="email" name="email" required placeholder="you@example.org" class="newsletter-input">
       <input type="hidden" name="source" value="newsletter-page">
       {% if newsletter_turnstile_site_key %}
-      <div class="newsletter-turnstile newsletter-turnstile-page cf-turnstile" data-sitekey="{{ newsletter_turnstile_site_key }}" data-action="newsletter_signup" data-appearance="interaction-only" data-size="normal" data-theme="light"></div>
+      <div class="newsletter-turnstile newsletter-turnstile-page" data-newsletter-turnstile data-sitekey="{{ newsletter_turnstile_site_key }}" hidden></div>
       {% endif %}
       <button type="submit" class="newsletter-primary-button">Sign up</button>
     </form>
-    <p id="newsletterPageMessage" class="newsletter-message"></p>
+    <p id="newsletterPageMessage" class="newsletter-message" role="status" aria-live="polite"></p>
 
     <div class="newsletter-feature-grid">
       <div class="newsletter-feature">
@@ -49,18 +49,26 @@
     const form = document.getElementById('newsletterPageForm');
     const message = document.getElementById('newsletterPageMessage');
     if (!form || !message) return;
+    const verification = window.PabulibNewsletterVerification(form);
+    let submitting = false;
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (submitting) return;
+      submitting = true;
       message.textContent = '';
       message.classList.remove('is-success', 'is-error');
       const button = form.querySelector('button[type="submit"]');
       const originalText = button ? button.textContent : '';
       if (button) {
         button.disabled = true;
-        button.textContent = 'Signing up...';
+        button.textContent = verification.enabled ? 'Verifying...' : 'Signing up...';
       }
       try {
+        const token = await verification.getToken();
+        if (!form.reportValidity()) return;
+        if (button) button.textContent = 'Signing up...';
         const data = Object.fromEntries(new FormData(form).entries());
+        if (token) data['cf-turnstile-response'] = token;
         const resp = await fetch('{{ url_for("main.newsletter_signup") }}', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
@@ -76,10 +84,8 @@
         message.classList.add('is-error');
         message.textContent = error.message || 'Please try again.';
       } finally {
-        if (window.turnstile) {
-          const widget = form.querySelector('.cf-turnstile');
-          if (widget) window.turnstile.reset(widget);
-        }
+        verification.reset();
+        submitting = false;
         if (button) {
           button.disabled = false;
           button.textContent = originalText;

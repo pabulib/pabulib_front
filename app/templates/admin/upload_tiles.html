@@ -242,6 +242,25 @@
           </div>
         </div>
 
+        {% if unique_comments %}
+        <details class="mb-4 rounded-lg border border-indigo-200 bg-indigo-50/70">
+          <summary class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm font-medium text-indigo-900 hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+            <span class="flex items-center gap-2">
+              <span aria-hidden="true">💬</span>
+              <span>Unique comments across all files</span>
+            </span>
+            <span class="shrink-0 rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-800">
+              {{ unique_comments|length }}
+            </span>
+          </summary>
+          <ul class="grid gap-2 border-t border-indigo-200 p-3 text-sm text-slate-700 sm:grid-cols-2">
+            {% for comment in unique_comments %}
+            <li class="rounded-md border border-slate-200 bg-white px-3 py-2 whitespace-pre-wrap break-words">{{ comment }}</li>
+            {% endfor %}
+          </ul>
+        </details>
+        {% endif %}
+
         <div class="mt-6 mb-12 space-y-4" id="tilesContainer">
     {% for t in tiles %}
     {% set validation_state = 'invalid' %}

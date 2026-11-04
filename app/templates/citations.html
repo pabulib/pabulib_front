@@ -2,50 +2,92 @@
 
 {% block bodyClass %}citations{% endblock %}
 {% block title %}Citations{% endblock %}
-{% block meta_description %}Find publications and citation information related to Pabulib, participatory budgeting research, and the .pb data format.{% endblock %}
+{% block meta_description %}Find publications citing Pabulib, with separate Google Scholar counts for the 2023 paper and the original 2020 description of the .pb data format.{% endblock %}
 
 {% block body %}
-    <section class="max-w-4xl mx-auto px-4">
-        <div class="flex justify-center">
-            <div class="w-full max-w-4xl bg-white rounded-lg shadow-lg p-4 sm:p-8 mt-8 mb-32">
-                <h4 class="text-2xl font-bold text-slate-800 mb-4">Citation Policy</h4>
-                <p class="mb-4">If you are using data from this website, we kindly ask you to cite the following article.</p>
-                <p class="italic bg-gray-50 p-4 rounded mb-6"><a href="https://www.ijcai.org/proceedings/2023/0297.pdf" class="text-blue-800 hover:text-blue-900 underline">
-                        Faliszewski et al. "Participatory Budgeting: Data, Tools, and Analysis.", IJCAI-2023.
-                    </a></p>
-                <h4 class="text-2xl font-bold text-slate-800 mb-4 mt-8">Citations</h4>
-                <p class="mb-4">List of citations using data from Pabulib.</p>
-                {% set pubs_sorted = publications|sort(attribute='year', reverse=True) %}
-                {% set total = pubs_sorted|length %}
-                <div class="space-y-6">
-                    {% for pub in pubs_sorted %}
-                    <div class="bg-gray-50 rounded p-4 shadow-sm flex">
-                        <div class="font-bold text-slate-500 mr-4 flex-shrink-0" style="width:2em;">
-                            {{ total - loop.index0 }}.
-                        </div>
-                        <div class="flex-1">
-                            <div class="font-semibold text-slate-700 mb-1">
-                                {{ pub.title }}
-                            </div>
-                            <div class="text-sm text-slate-600 mb-1">
-                                <span class="font-medium">
-                                    {% for author in pub.authors.split(',') %}
-                                        {{ author.strip() }}{% if not loop.last %}, {% endif %}
-                                    {% endfor %}
-                                </span>
-                                {% if pub.year %} <span class="ml-2 text-slate-500">({{ pub.year }})</span>{% endif %}
-                            </div>
-                            {% if pub.url %}
-                            <div>
-                                <a href="{{ pub.url }}" class="text-blue-800 hover:text-blue-900 underline text-xs" target="_blank" rel="noopener">PDF</a>
-                            </div>
-                            {% endif %}
-                        </div>
+{% set month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] %}
+<section class="max-w-4xl mx-auto px-4">
+    <div class="bg-white rounded-lg shadow-lg p-4 sm:p-8 mt-8 mb-32">
+        <h1 class="text-3xl font-bold text-slate-800 mb-3">Citations</h1>
+        <p class="text-slate-600 mb-3">If you use data from Pabulib, please cite our main paper below.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-8 text-sm">
+            <p class="text-slate-500">Updated <time datetime="{{ citations_updated_on }}">{{ citations_updated_on.strftime('%d %B %Y') }}</time></p>
+            <a href="#citations-2020" class="text-blue-800 hover:text-blue-900 underline underline-offset-4">Original 2020 description &darr;</a>
+        </div>
+
+        {% for group in citation_groups %}
+        <section id="citations-{{ group.id }}" aria-labelledby="paper-{{ group.id }}" class="scroll-mt-24{% if not loop.first %} mt-12 pt-10 border-t border-slate-200{% endif %}">
+            <div class="rounded-lg border p-5 sm:p-6 mb-6 {{ 'bg-indigo-50 border-indigo-100' if loop.first else 'bg-slate-50 border-slate-200' }}">
+                <div class="flex flex-col sm:flex-row gap-5 sm:items-center sm:justify-between">
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">{{ group.label }}</p>
+                        <h2 id="paper-{{ group.id }}" class="text-xl font-bold text-slate-800 leading-snug">
+                            <a href="{{ group.url }}" class="hover:text-blue-800 underline decoration-slate-300 underline-offset-4">{{ group.title }}</a>
+                        </h2>
+                        <p class="text-sm text-slate-600 mt-2">{{ group.authors }}</p>
+                        {% if group.id == '2020' %}
+                        <p class="text-sm text-slate-600 mt-2">The original description of Pabulib and the <code>.pb</code> data format.</p>
+                        {% endif %}
                     </div>
-                    {% endfor %}
+                    <a href="{{ group.scholar_url }}" class="flex-shrink-0 sm:text-center text-blue-800 hover:text-blue-900" aria-label="{{ group.reported_count }} Google Scholar citations for the {{ group.id }} paper">
+                        <span class="block text-5xl font-bold tabular-nums">{{ group.reported_count }}</span>
+                        <span class="block text-xs mt-2 underline underline-offset-4">Google Scholar citations &nearr;</span>
+                    </a>
                 </div>
             </div>
-        </div>
-    </section>
-    {% include 'footer.html' %}
+
+            {% if group.id == '2020' %}
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-4 mb-6 text-sm text-amber-950">
+                <p class="font-semibold mb-1">These citation counts overlap.</p>
+                <p>Some publications cite both papers, so the two Google Scholar counts cannot be added to obtain the number of unique citing publications. Shared publications are marked below.</p>
+            </div>
+            {% endif %}
+
+            <div class="flex flex-wrap items-baseline gap-2 mb-2">
+                <h3 class="text-lg font-semibold text-slate-800">Publications citing this paper</h3>
+                <span class="text-sm text-slate-500">{{ group.publications|length }} entries</span>
+            </div>
+            {% if group.id == '2023' %}
+            <p class="text-sm text-slate-500 mb-4">Google Scholar reports {{ group.reported_count }} results. The list below merges duplicate entries and versions, and excludes a result for the cited paper itself.</p>
+            {% endif %}
+
+            <ol reversed start="{{ group.publications|length }}" class="list-none divide-y divide-slate-200">
+                {% for pub in group.publications %}
+                <li id="citation-{{ group.id }}-{{ pub.id }}" class="flex gap-3 sm:gap-4 py-4 scroll-mt-24">
+                    <span class="w-7 flex-shrink-0 text-right text-sm text-slate-400 tabular-nums pt-0.5" aria-hidden="true">{{ loop.revindex }}.</span>
+                    <div class="min-w-0 flex-1">
+                        <h4 class="font-semibold text-slate-700 leading-snug break-words">
+                            {% if pub.url %}
+                            <a href="{{ pub.url }}" class="hover:text-blue-800 hover:underline underline-offset-4">{{ pub.title }}</a>
+                            {% else %}
+                            {{ pub.title }}
+                            {% endif %}
+                        </h4>
+                        <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 mt-1.5">
+                            <span>{{ pub.authors }}</span>
+                            {% set publication_date = pub.submitted or pub.date or pub.year %}
+                            {% if publication_date %}
+                            {% set date_parts = publication_date.split('-') %}
+                            {% set date_label = date_parts[0] %}
+                            {% if date_parts|length >= 2 %}
+                            {% set date_label = month_names[(date_parts[1]|int) - 1] ~ ' ' ~ date_label %}
+                            {% endif %}
+                            {% if date_parts|length == 3 %}
+                            {% set date_label = (date_parts[2]|int) ~ ' ' ~ date_label %}
+                            {% endif %}
+                            <time class="inline-flex items-center whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600" datetime="{{ publication_date }}"{% if pub.submitted %} title="First submitted"{% endif %}>{{ date_label }}</time>
+                            {% endif %}
+                        </p>
+                        {% if group.id == '2020' and pub.shared %}
+                        <a href="#citation-2023-{{ pub.id }}" class="inline-block text-xs font-medium text-indigo-800 bg-indigo-50 rounded px-2 py-1 mt-2 hover:bg-indigo-100">Also cites the 2023 paper &uarr;</a>
+                        {% endif %}
+                    </div>
+                </li>
+                {% endfor %}
+            </ol>
+        </section>
+        {% endfor %}
+    </div>
+</section>
+{% include 'footer.html' %}
 {% endblock %}

@@ -2318,8 +2318,21 @@ def _format_preview_tile(tile: dict) -> dict:
     }
 
 
+def _unique_tile_comments(tiles: List[dict]) -> List[str]:
+    unique_comments = []
+    seen_comments = set()
+    for tile in tiles:
+        for comment in tile.get("comments") or []:
+            comment = comment.strip()
+            if comment and comment not in seen_comments:
+                seen_comments.add(comment)
+                unique_comments.append(comment)
+    return unique_comments
+
+
 def _render_upload_tiles(*, preview_name: str | None = None):
     tiles = _list_tmp_tiles()
+    unique_comments = _unique_tile_comments(tiles)
     initial_preview = None
     if preview_name is not None:
         initial_preview = next(
@@ -2379,6 +2392,7 @@ def _render_upload_tiles(*, preview_name: str | None = None):
         success=success,
         tiles=tiles,
         count=len(tiles),
+        unique_comments=unique_comments,
         upload_settings=settings,
         checker_version=checker_version,
         initial_preview=(
@@ -2421,6 +2435,7 @@ def upload_tiles_post():
             success=False,
             tiles=tiles,
             count=len(tiles),
+            unique_comments=_unique_tile_comments(tiles),
             checker_version=checker_version,
         )
     files = request.files.getlist("files")
@@ -2437,6 +2452,7 @@ def upload_tiles_post():
             success=False,
             tiles=tiles,
             count=len(tiles),
+            unique_comments=_unique_tile_comments(tiles),
             checker_version=checker_version,
         )
 
@@ -2676,6 +2692,7 @@ def upload_tiles_post():
             results=results,
             tiles=tiles,
             count=len(tiles),
+            unique_comments=_unique_tile_comments(tiles),
             checker_version=get_checker_version(),
         )
 
@@ -2793,6 +2810,7 @@ def upload_tiles_post():
         results=results,
         tiles=tiles,
         count=len(tiles),
+        unique_comments=_unique_tile_comments(tiles),
         checker_version=get_checker_version(),
     )
 
