@@ -51,6 +51,16 @@ def get_runtime_schema_statements() -> list[str]:
     indexes = {idx["name"] for idx in inspector.get_indexes("pb_files")}
     statements = []
 
+    if "newsletter_issues" in table_names:
+        issue_columns = {
+            col["name"] for col in inspector.get_columns("newsletter_issues")
+        }
+        if "greeting_template" not in issue_columns:
+            statements.append(
+                "ALTER TABLE newsletter_issues ADD COLUMN greeting_template "
+                "VARCHAR(255) NOT NULL DEFAULT 'Hi {name},' AFTER preheader"
+            )
+
     if "newsletter_subscribers" in table_names:
         newsletter_columns = {
             col["name"] for col in inspector.get_columns("newsletter_subscribers")

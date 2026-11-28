@@ -9,6 +9,7 @@ import threading
 import uuid
 import zipfile
 import difflib
+import hashlib
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -26,6 +27,7 @@ from flask import (
     url_for,
 )
 from flask_limiter.util import get_remote_address
+from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy import func
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
@@ -322,10 +324,13 @@ from .services.blog_service import (
 )
 from .services import export_service, pb_service
 from .services.newsletter_service import (
+    DEFAULT_NEWSLETTER_GREETING,
     build_plain_text as _newsletter_plain_text,
+    get_newsletter_test_recipient as _get_newsletter_test_recipient,
     is_mail_configured as _newsletter_mail_configured,
     personalize_newsletter_body as _personalize_newsletter_body,
     send_newsletter_email as _send_newsletter_email,
+    send_newsletter_test_email as _send_newsletter_test_email,
     send_confirmation_email as _send_confirmation_email,
     send_upload_notification_email as _send_upload_notification_email,
 )
@@ -1280,6 +1285,86 @@ def admin_links():
     )
 
 
+def _newsletter_composition() -> dict:
+    return {
+        **{
+            key: (request.form.get(key) or "").strip()
+            for key in ("subject", "preheader", "body_markdown", "source_blog_slug")
+        },
+        "greeting_template": request.form.get(
+            "greeting_template", DEFAULT_NEWSLETTER_GREETING
+        ).strip(),
+    }
+
+
+def _newsletter_test_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(
+        current_app.config["SECRET_KEY"], salt="newsletter-test-approval"
+    )
+
+
+def _newsletter_test_digest(form: dict, header: str, footer: str) -> str:
+    content = json.dumps(
+        {**form, "header": header, "footer": footer}, sort_keys=True
+    )
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+@bp.post("/admin/newsletter/test")
+def admin_newsletter_test():
+    form = _newsletter_composition()
+    if not form["subject"] or not form["body_markdown"]:
+        return jsonify(ok=False, message="Subject and body are required."), 400
+    if len(form["greeting_template"]) > 255:
+        return jsonify(ok=False, message="Greeting must be 255 characters or fewer."), 400
+    test_email, _test_name = _get_newsletter_test_recipient()
+    if not test_email:
+        return jsonify(ok=False, message="Newsletter test recipient is not configured."), 503
+    if not _newsletter_mail_configured():
+        return jsonify(ok=False, message="SMTP is not configured."), 503
+
+    with get_session() as s:
+        header = _get_newsletter_template(s, "header").body_markdown
+        footer = _get_newsletter_template(s, "footer").body_markdown
+        body_html = _render_markdown(form["body_markdown"])
+        try:
+            _send_newsletter_test_email(
+                subject=form["subject"],
+                body_html=body_html,
+                body_text=_newsletter_plain_text(form["body_markdown"]),
+                greeting_template=form["greeting_template"],
+                preheader=form["preheader"],
+                header_html=_render_markdown(header),
+                footer_html=_render_markdown(footer),
+                footer_text=_newsletter_plain_text(footer),
+            )
+        except Exception:
+            current_app.logger.exception("newsletter_test_send_failed")
+            return jsonify(
+                ok=False, message="The test email could not be sent. Your editor has been kept open."
+            ), 502
+
+        issue = NewsletterIssue(
+            **form,
+            body_html=body_html,
+            status="test",
+            created_by_admin_id=session["admin_user_id"],
+        )
+        s.add(issue)
+        s.flush()
+        test_token = _newsletter_test_serializer().dumps({
+            "issue_id": issue.id,
+            "admin_id": session["admin_user_id"],
+            "digest": _newsletter_test_digest(form, header, footer),
+        })
+
+    return jsonify(
+        ok=True,
+        message=f"Test sent to {test_email}. Check your inbox, then click Looks good.",
+        test_token=test_token,
+    )
+
+
 @bp.route("/admin/newsletter", methods=["GET", "POST"])
 def admin_newsletter():
     message = (request.args.get("message") or "").strip()
@@ -1300,16 +1385,24 @@ def admin_newsletter():
             else "Pabulib newsletter"
         ),
         "preheader": selected_post.summary if selected_post else "Latest news from Pabulib.",
+        "greeting_template": DEFAULT_NEWSLETTER_GREETING,
         "body_markdown": selected_post.body_markdown if selected_post else "",
         "source_blog_slug": selected_post.slug if selected_post else "",
     }
 
     if request.method == "POST":
+        ajax = request.headers.get("X-Requested-With") == "fetch"
         action = (request.form.get("action") or "draft").strip()
-        subject = (request.form.get("subject") or "").strip()
-        preheader = (request.form.get("preheader") or "").strip()
-        body_markdown = (request.form.get("body_markdown") or "").strip()
-        source_blog_slug = (request.form.get("source_blog_slug") or "").strip() or None
+        if action not in {"draft", "send"}:
+            return jsonify(ok=False, message="Unknown newsletter action."), 400
+        composition = _newsletter_composition()
+        subject = composition["subject"]
+        preheader = composition["preheader"]
+        greeting_template = composition["greeting_template"]
+        if len(greeting_template) > 255:
+            return jsonify(ok=False, message="Greeting must be 255 characters or fewer."), 400
+        body_markdown = composition["body_markdown"]
+        source_blog_slug = composition["source_blog_slug"] or None
         selected_recipient_ids = {
             int(value)
             for value in request.form.getlist("recipient_ids")
@@ -1319,15 +1412,20 @@ def admin_newsletter():
             {
                 "subject": subject,
                 "preheader": preheader,
+                "greeting_template": greeting_template,
                 "body_markdown": body_markdown,
                 "source_blog_slug": source_blog_slug or "",
             }
         )
 
         if not subject or not body_markdown:
+            if ajax:
+                return jsonify(ok=False, message="Subject and body are required."), 400
             message = "Subject and body are required."
             success = "0"
         elif action == "send" and not _newsletter_mail_configured():
+            if ajax:
+                return jsonify(ok=False, message="SMTP is not configured."), 503
             message = "Newsletter saved as draft, but SMTP is not configured."
             success = "0"
             with get_session() as s:
@@ -1335,6 +1433,7 @@ def admin_newsletter():
                     NewsletterIssue(
                         subject=subject,
                         preheader=preheader,
+                        greeting_template=greeting_template,
                         body_markdown=body_markdown,
                         body_html=_render_markdown(body_markdown),
                         source_blog_slug=source_blog_slug,
@@ -1352,19 +1451,37 @@ def admin_newsletter():
                 header_html = _render_markdown(header_template.body_markdown)
                 footer_html = _render_markdown(footer_template.body_markdown)
                 footer_text = _newsletter_plain_text(footer_template.body_markdown)
-                issue = NewsletterIssue(
-                    subject=subject,
-                    preheader=preheader,
-                    body_markdown=body_markdown,
-                    body_html=body_html,
-                    source_blog_slug=source_blog_slug,
-                    status="draft",
-                    created_by_admin_id=session.get("admin_user_id"),
-                )
-                s.add(issue)
-                s.flush()
-
                 if action == "send":
+                    try:
+                        proof = _newsletter_test_serializer().loads(
+                            request.form.get("test_token", ""), max_age=86400
+                        )
+                    except BadData:
+                        return jsonify(ok=False, message="Send a test email and approve it before sending to subscribers."), 409
+                    if (
+                        not isinstance(proof, dict)
+                        or proof.get("admin_id") != session.get("admin_user_id")
+                        or proof.get("digest") != _newsletter_test_digest(
+                            composition, header_template.body_markdown, footer_template.body_markdown
+                        )
+                        or request.form.get("test_approved") != "1"
+                    ):
+                        return jsonify(ok=False, message="The newsletter has changed or has not been approved. Send a new test and click Looks good."), 409
+                    # Lock the tested draft while claiming delivery, so two
+                    # concurrent requests cannot send this draft twice.
+                    issue = (
+                        s.query(NewsletterIssue)
+                        .filter(
+                            NewsletterIssue.id == proof.get("issue_id"),
+                            NewsletterIssue.created_by_admin_id == session.get("admin_user_id"),
+                        )
+                        .with_for_update()
+                        .one_or_none()
+                    )
+                    # Existing signed approvals may still point to a draft
+                    # created before test emails received their own status.
+                    if issue is None or issue.status not in {"draft", "test"}:
+                        return jsonify(ok=False, message="This tested draft has already been sent or is no longer available. Check Recent sends."), 409
                     subscribers_query = s.query(NewsletterSubscriber).filter(
                         NewsletterSubscriber.status == "active",
                         NewsletterSubscriber.is_active == True,  # noqa: E712
@@ -1378,51 +1495,71 @@ def admin_newsletter():
                     subscribers = subscribers_query.order_by(
                         NewsletterSubscriber.created_at.asc()
                     ).all()
+                    if not subscribers:
+                        return jsonify(ok=False, message="Select at least one active subscriber."), 400
+                    if len(subscribers) != request.form.get("recipient_count", type=int):
+                        return jsonify(ok=False, message="The active recipient list has changed. Refresh the recipient list before sending."), 409
                     issue.recipient_count = len(subscribers)
                     issue.status = "sending"
                     s.flush()
+                    # Persist the claim before contacting SMTP, so a worker
+                    # interruption cannot make a partly sent draft reusable.
+                    s.commit()
 
                     sent_count = 0
                     failed_count = 0
                     last_error = None
-                    if not subscribers:
-                        issue.status = "draft"
-                        issue.last_error = "No active recipients selected."
-                        message = "No active recipients selected."
-                        success = "0"
-                    else:
-                        for subscriber in subscribers:
-                            try:
-                                _send_newsletter_email(
-                                    recipient_email=subscriber.email,
-                                    subject=subject,
-                                    body_html=body_html,
-                                    body_text=plain_text,
-                                    unsubscribe_token=subscriber.unsubscribe_token,
-                                    recipient_name=subscriber.name or "",
-                                    preheader=preheader,
-                                    header_html=header_html,
-                                    footer_html=footer_html,
-                                    footer_text=footer_text,
-                                )
-                                sent_count += 1
-                            except Exception as exc:
-                                failed_count += 1
-                                last_error = f"{subscriber.email}: {exc}"
+                    for subscriber in subscribers:
+                        try:
+                            _send_newsletter_email(
+                                recipient_email=subscriber.email,
+                                subject=subject,
+                                body_html=body_html,
+                                body_text=plain_text,
+                                unsubscribe_token=subscriber.unsubscribe_token,
+                                recipient_name=subscriber.name or "",
+                                greeting_template=greeting_template,
+                                preheader=preheader,
+                                header_html=header_html,
+                                footer_html=footer_html,
+                                footer_text=footer_text,
+                            )
+                            sent_count += 1
+                        except Exception as exc:
+                            failed_count += 1
+                            last_error = f"{subscriber.email}: {exc}"
 
-                        issue.sent_count = sent_count
-                        issue.failed_count = failed_count
-                        issue.last_error = last_error
-                        issue.sent_at = datetime.utcnow()
-                        issue.status = "sent" if failed_count == 0 else "partial"
-                        message = f"Newsletter sent to {sent_count} subscriber(s)."
-                        if failed_count:
-                            message += f" {failed_count} failed."
-                        success = "1" if sent_count else "0"
+                    issue.sent_count = sent_count
+                    issue.failed_count = failed_count
+                    issue.last_error = last_error
+                    issue.sent_at = datetime.utcnow()
+                    issue.status = "sent" if failed_count == 0 else "partial"
+                    message = f"Newsletter sent to {sent_count} subscriber(s)."
+                    if failed_count:
+                        message += f" {failed_count} failed."
+                    success = "1" if sent_count else "0"
                 else:
+                    issue = NewsletterIssue(
+                        subject=subject,
+                        preheader=preheader,
+                        greeting_template=greeting_template,
+                        body_markdown=body_markdown,
+                        body_html=body_html,
+                        source_blog_slug=source_blog_slug,
+                        status="draft",
+                        created_by_admin_id=session.get("admin_user_id"),
+                    )
+                    s.add(issue)
+                    s.flush()
                     message = "Newsletter draft saved."
                     success = "1"
 
+            if ajax:
+                return jsonify(
+                    ok=success == "1" and (action != "send" or failed_count == 0),
+                    message=message,
+                    delivery_finished=action == "send",
+                )
             return redirect(
                 url_for(
                     "admin.admin_newsletter",
@@ -1451,6 +1588,7 @@ def admin_newsletter():
         status_counts = {status or "unknown": int(count or 0) for status, count in status_rows}
         issues = (
             s.query(NewsletterIssue)
+            .filter(NewsletterIssue.status.in_(("sending", "sent", "partial")))
             .order_by(NewsletterIssue.created_at.desc())
             .limit(20)
             .all()
@@ -1523,6 +1661,7 @@ def admin_newsletter():
     }
 
     preview_name = next((sub.name for sub in subscribers if sub.name), "Name")
+    test_email, test_name = _get_newsletter_test_recipient()
 
     return render_template(
         "admin/newsletter.html",
@@ -1537,6 +1676,8 @@ def admin_newsletter():
         status_counts=status_counts,
         mail_configured=_newsletter_mail_configured(),
         preview_name=preview_name,
+        newsletter_test_email=test_email,
+        newsletter_test_name=test_name,
         active_tab=active_tab,
         templates=templates,
         template_defaults=NEWSLETTER_TEMPLATE_DEFAULTS,

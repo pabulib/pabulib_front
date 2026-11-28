@@ -13,6 +13,16 @@ from typing import Optional
 from flask import request, url_for
 
 
+DEFAULT_NEWSLETTER_GREETING = "Hi {name},"
+
+
+def get_newsletter_test_recipient() -> tuple[str, str]:
+    return (
+        os.environ.get("NEWSLETTER_TEST_EMAIL", "").strip(),
+        os.environ.get("NEWSLETTER_TEST_NAME", "").strip(),
+    )
+
+
 @dataclass(frozen=True)
 class MailConfig:
     host: str
@@ -270,11 +280,15 @@ def render_newsletter_html(
 
 
 def personalize_newsletter_body(
-    body_html: str, body_text: str, recipient_name: str = ""
+    body_html: str, body_text: str, recipient_name: str = "", *,
+    greeting_template: str = DEFAULT_NEWSLETTER_GREETING,
 ) -> tuple[str, str]:
-    name = " ".join((recipient_name or "").split()).strip()
-    greeting_text = f"Hi {name}," if name else "Hi,"
-    greeting_html = f"<p>Hi {escape(name)},</p>" if name else "<p>Hi,</p>"
+    name = " ".join((recipient_name or "").split())
+    greeting_text = " ".join(greeting_template.replace("{name}", name).split())
+    greeting_text = re.sub(r"\s+([,.;:!?])", r"\1", greeting_text)
+    if not greeting_text:
+        return body_html, body_text
+    greeting_html = f"<p>{escape(greeting_text)}</p>"
     return f"{greeting_html}\n{body_html}", f"{greeting_text}\n\n{body_text}"
 
 
@@ -286,6 +300,7 @@ def send_newsletter_email(
     body_text: str,
     unsubscribe_token: str,
     recipient_name: str = "",
+    greeting_template: str = DEFAULT_NEWSLETTER_GREETING,
     preheader: str = "",
     header_html: str = "",
     footer_html: str = "",
@@ -300,7 +315,8 @@ def send_newsletter_email(
     msg["List-Unsubscribe"] = f"<{unsubscribe_url}>"
     msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     personalized_html, personalized_text = personalize_newsletter_body(
-        body_html, body_text, recipient_name=recipient_name
+        body_html, body_text, recipient_name=recipient_name,
+        greeting_template=greeting_template,
     )
     msg.set_content(
         f"{personalized_text}\n\n{footer_text}\n\nUnsubscribe: {unsubscribe_url}".strip(),
@@ -320,6 +336,38 @@ def send_newsletter_email(
     )
 
     _send_message(msg)
+
+
+def send_newsletter_test_email(
+    *,
+    subject: str,
+    body_html: str,
+    body_text: str,
+    greeting_template: str = DEFAULT_NEWSLETTER_GREETING,
+    preheader: str = "",
+    header_html: str = "",
+    footer_html: str = "",
+    footer_text: str = "",
+) -> None:
+    recipient_email, recipient_name = get_newsletter_test_recipient()
+    if not recipient_email:
+        raise RuntimeError("Newsletter test recipient is not configured.")
+    personalized_html, personalized_text = personalize_newsletter_body(
+        body_html, body_text, recipient_name=recipient_name,
+        greeting_template=greeting_template,
+    )
+    # A test uses the same rendering, with a fixed recipient and no live
+    # unsubscribe action that could change a subscription while reviewing it.
+    send_upload_notification_email(
+        recipient_email=recipient_email,
+        subject=f"[TEST] {subject}",
+        body_html=personalized_html,
+        body_text=personalized_text,
+        preheader=preheader,
+        header_html=header_html,
+        footer_html=footer_html,
+        footer_text=footer_text,
+    )
 
 
 def send_confirmation_email(

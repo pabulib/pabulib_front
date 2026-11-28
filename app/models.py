@@ -78,6 +78,9 @@ class NewsletterIssue(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     subject: Mapped[str] = mapped_column(String(255), nullable=False)
     preheader: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    greeting_template: Mapped[str] = mapped_column(
+        String(255), default="Hi {name},", server_default="Hi {name},", nullable=False
+    )
     body_markdown: Mapped[str] = mapped_column(Text, nullable=False)
     body_html: Mapped[str] = mapped_column(MEDIUMTEXT, nullable=False)
     source_blog_slug: Mapped[Optional[str]] = mapped_column(

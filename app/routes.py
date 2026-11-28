@@ -1397,7 +1397,7 @@ def newsletter_signup():
     try:
         _send_new_subscriber_notification(
             admin_email=os.environ.get(
-                "NEWSLETTER_SIGNUP_NOTIFY_EMAIL", "itjaniszewski@gmail.com"
+                "NEWSLETTER_SIGNUP_NOTIFY_EMAIL", ""
             ),
             subscriber_email=email,
             subscriber_name=name,
@@ -1525,7 +1525,7 @@ def newsletter_unsubscribe(token: str):
                         "NEWSLETTER_UNSUBSCRIBE_NOTIFY_EMAIL",
                         os.environ.get(
                             "NEWSLETTER_SIGNUP_NOTIFY_EMAIL",
-                            "itjaniszewski@gmail.com",
+                            "",
                         ),
                     ),
                     subscriber_email=subscriber_email,

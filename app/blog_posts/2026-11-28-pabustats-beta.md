@@ -9,7 +9,7 @@ summary: Try MES + Add1 on Warsaw’s 2027 budget, see why seven points mattered
 
 Hi!
 
-On [20 July](https://pabulib.org/blog/rule-comparison-versioning-newsletter), we were 13 files away from 2,000. We’re now at **2,338 files**, covering **40,751 projects** and **9,270,347 vote records**. Fewer than 730,000 to go before we hit **10 million**!
+On [20 July](https://pabulib.org/blog/rule-comparison-versioning-newsletter), we were 13 files away from 2,000. We’re now at **2,338 files**, covering **40,751 projects** and **9,270,347 vote records**. Fewer than 730,000 to go before we hit **10 million** — roughly as many as we’ve added since our last post! Could we be celebrating that milestone in our next update? With your help, absolutely!
 
 Since July, we’ve added 350 files from 11 Polish cities and the [2025 citywide budget from Budapest](https://pabulib.org/preview/Hungary_Budapest_2025.pb).
 
