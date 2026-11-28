@@ -66,6 +66,12 @@
       </div>
 
       <div>
+        <p class="block text-sm font-medium text-slate-700 mb-1">Greeting <span class="ml-1 font-normal text-slate-500">Added automatically</span></p>
+        <p class="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">Hi {name},</p>
+        <p class="mt-1 text-xs text-slate-500">Each recipient sees their name. If no name is saved, the greeting is <span class="font-medium text-slate-700">Hi,</span></p>
+      </div>
+
+      <div>
         <label for="body_markdown" class="block text-sm font-medium text-slate-700 mb-1">Body</label>
         <textarea id="body_markdown" name="body_markdown" required rows="24" class="w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm">{{ form.body_markdown }}</textarea>
       </div>

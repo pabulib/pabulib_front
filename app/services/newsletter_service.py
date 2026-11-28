@@ -125,6 +125,44 @@ def _absolutize_relative_urls(html_text: str, base_url: str) -> str:
 
 def _style_email_markdown_html(html_text: str) -> str:
     styled = _absolutize_relative_urls(html_text or "", _public_base_url())
+    table_styles = {
+        "table": "width:100%;border-collapse:collapse;margin:20px 0;font-size:14px;",
+        "th": "border:1px solid #cbd5e1;background:#f1f5f9;padding:10px;text-align:left;font-weight:800;color:#0f172a;",
+        "td": "border:1px solid #e2e8f0;padding:10px;text-align:left;color:#334155;",
+    }
+
+    def _style_table_tag(match: re.Match) -> str:
+        tag, attributes = match.groups()
+        default_style = table_styles[tag.lower()]
+        has_style = False
+
+        def _merge_style(attribute: re.Match) -> str:
+            nonlocal has_style
+            name, value = attribute.groups()
+            if name.lower() != "style":
+                return attribute.group(0)
+            has_style = True
+            # Markdown adds inline alignment to numeric columns. Keep it after
+            # the defaults so it wins, within a single style attribute.
+            quote = value[0] if value[0] in "\"'" else '"'
+            existing_style = value[1:-1] if value[0] in "\"'" else value
+            return f" {name}={quote}{default_style}{existing_style}{quote}"
+
+        attributes = re.sub(
+            r'''\s+([^\s=]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+)''',
+            _merge_style,
+            attributes,
+        )
+        if not has_style:
+            attributes += f' style="{default_style}"'
+        return f"<{tag}{attributes}>"
+
+    styled = re.sub(
+        r'''<(table|th|td)\b((?:[^<>"']|"[^"]*"|'[^']*')*)>''',
+        _style_table_tag,
+        styled,
+        flags=re.IGNORECASE,
+    )
     replacements = [
         (r"<h1>", '<h1 style="margin:0 0 18px 0;font-size:30px;line-height:1.18;color:#0f172a;font-weight:800;">'),
         (r"<h2>", '<h2 style="margin:30px 0 12px 0;font-size:23px;line-height:1.25;color:#0f172a;font-weight:800;">'),
@@ -137,9 +175,6 @@ def _style_email_markdown_html(html_text: str) -> str:
         (r"<blockquote>", '<blockquote style="margin:22px 0;padding:14px 18px;border-left:4px solid #4f46e5;background:#eef2ff;color:#334155;border-radius:0 8px 8px 0;">'),
         (r"<pre>", '<pre style="margin:18px 0;padding:16px;overflow:auto;border-radius:8px;background:#0f172a;color:#e2e8f0;font-size:13px;line-height:1.55;">'),
         (r"<code>", '<code style="font-family:Menlo,Consolas,monospace;background:#eff6ff;color:#1e3a8a;border-radius:5px;padding:2px 5px;font-size:0.92em;">'),
-        (r"<table>", '<table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:14px;">'),
-        (r"<th>", '<th style="border:1px solid #cbd5e1;background:#f1f5f9;padding:10px;text-align:left;font-weight:800;color:#0f172a;">'),
-        (r"<td>", '<td style="border:1px solid #e2e8f0;padding:10px;text-align:left;color:#334155;">'),
         (r"<hr>", '<hr style="border:0;border-top:1px solid #e2e8f0;margin:28px 0;">'),
     ]
     for pattern, replacement in replacements:
