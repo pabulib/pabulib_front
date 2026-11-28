@@ -1202,6 +1202,37 @@
       fetchTiles(false);
   }
 
+  // Fit the desktop panel below its actual top edge, including the newsletter.
+  // Only the filter body scrolls; the clear action stays inside the viewport.
+  if (filtersPanel) {
+    let panelResizeFrame = null;
+    const updatePanelHeight = () => {
+      panelResizeFrame = null;
+      if (window.innerWidth <= 768) {
+        filtersPanel.style.removeProperty('--filters-available-height');
+        return;
+      }
+      const stickyTop = parseFloat(getComputedStyle(filtersPanel).top) || 0;
+      const top = Math.max(stickyTop, filtersPanel.getBoundingClientRect().top);
+      const height = Math.max(0, document.documentElement.clientHeight - top - 12);
+      filtersPanel.style.setProperty('--filters-available-height', `${height}px`);
+    };
+    const schedulePanelResize = () => {
+      if (panelResizeFrame === null) {
+        panelResizeFrame = requestAnimationFrame(updatePanelHeight);
+      }
+    };
+    window.addEventListener('resize', schedulePanelResize);
+    window.addEventListener('scroll', schedulePanelResize, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(schedulePanelResize);
+      [document.getElementById('mainNav'), document.getElementById('newsletterBanner')]
+        .filter(Boolean).forEach(el => observer.observe(el));
+    }
+    schedulePanelResize();
+    filtersPanel.setAttribute('aria-hidden', String(window.innerWidth <= 768));
+  }
+
   // Mobile Drawer
   const drawerShowBtn = document.getElementById('drawerShowResults');
   const drawerClearBtn = document.getElementById('drawerClearAll');
@@ -1229,7 +1260,7 @@
     if(!filtersPanel) return;
     if(filtersBackdrop) filtersBackdrop.classList.remove('show');
     filtersPanel.classList.remove('drawer-open');
-    filtersPanel.setAttribute('aria-hidden','true');
+    filtersPanel.setAttribute('aria-hidden', String(window.innerWidth <= 768));
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
     if(openFiltersBtn) openFiltersBtn.setAttribute('aria-expanded','false');
@@ -1245,6 +1276,7 @@
     });
     window.addEventListener('resize', ()=>{
       if(window.innerWidth > 768) closeDrawer();
+      else if(!filtersPanel.classList.contains('drawer-open')) filtersPanel.setAttribute('aria-hidden','true');
     });
   }
 

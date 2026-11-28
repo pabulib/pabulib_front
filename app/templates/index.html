@@ -8,7 +8,7 @@
 {% block body %}
     <div class="layout">
 
-  <aside class="sidebar" id="filtersPanel" aria-hidden="true">
+  <aside class="sidebar" id="filtersPanel" aria-label="Filters">
     <!-- Drawer header (mobile only) -->
     <div class="drawer-header">
       <span class="drawer-title">Filters</span>
@@ -17,7 +17,7 @@
       </button>
     </div>
     <!-- Scrollable filter body -->
-    <div class="drawer-body">
+    <div class="drawer-body" tabindex="0" role="region" aria-label="Filter options">
 
       <div class="filter-section">
         <div class="filter-section-title">Sort</div>
@@ -113,7 +113,7 @@
       <button id="drawerShowResults" type="button" class="drawer-show-btn">Show <span id="drawerResultsCount">...</span> results</button>
       <button id="drawerClearAll" type="button" class="drawer-clear-btn">Clear all filters</button>
     </div>
-    <!-- Desktop-only clear button (outside drawer body, clipped on mobile by overflow:hidden) -->
+    <!-- Fixed desktop action, outside the scrollable filter body -->
     <div class="sidebar-clear">
       <button id="filtersClear" type="button">Clear filters</button>
     </div>
