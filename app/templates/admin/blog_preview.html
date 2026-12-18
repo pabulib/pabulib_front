@@ -9,7 +9,16 @@
       <a href="{{ url_for('admin.admin_blog') }}" class="text-sm text-slate-600 hover:text-slate-900">← Blog posts</a>
       <span class="rounded-full px-3 py-1 text-xs font-semibold {{ 'bg-amber-100 text-amber-800' if post.is_draft else 'bg-green-100 text-green-800' }}">{{ 'Draft preview' if post.is_draft else 'Published preview' }}</span>
     </div>
-    <a href="{{ url_for('admin.admin_blog_edit', slug=post.slug) }}" class="px-4 py-2 rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">Edit post</a>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('admin.admin_blog_edit', slug=post.slug) }}" class="px-4 py-2 rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">Edit post</a>
+      {% if post.is_draft %}
+      <form method="post" action="{{ url_for('admin.admin_blog_status', slug=post.slug) }}">
+        <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+        <input type="hidden" name="version" value="{{ post.edit_version }}">
+        <button type="submit" name="action" value="publish" class="px-4 py-2 rounded-md bg-green-700 text-sm font-semibold text-white hover:bg-green-800">Publish draft</button>
+      </form>
+      {% endif %}
+    </div>
   </div>
   {% set admin_preview = true %}
   {% include 'partials/blog_post_content.html' %}

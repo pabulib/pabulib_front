@@ -20,7 +20,13 @@
           <div class="flex flex-wrap gap-2 shrink-0">
             <a href="{{ url_for('admin.admin_blog_preview', slug=post.slug) }}" class="px-3 py-2 rounded-md border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">Preview</a>
             <a href="{{ url_for('admin.admin_blog_edit', slug=post.slug) }}" class="px-3 py-2 rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">Edit</a>
-            {% if not post.is_draft %}
+            {% if post.is_draft %}
+            <form method="post" action="{{ url_for('admin.admin_blog_status', slug=post.slug) }}">
+              <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+              <input type="hidden" name="version" value="{{ post.edit_version }}">
+              <button type="submit" name="action" value="publish" class="px-3 py-2 rounded-md bg-green-700 text-sm font-semibold text-white hover:bg-green-800">Publish draft</button>
+            </form>
+            {% else %}
             <a href="{{ url_for('main.blog_post', slug=post.slug) }}" class="px-3 py-2 rounded-md border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">Public post</a>
             {% endif %}
           </div>
