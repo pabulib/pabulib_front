@@ -77,6 +77,7 @@ setup_directories() {
     mkdir -p "$PROJECT_DIR/pb_files_depreciated"
     mkdir -p "$PROJECT_DIR/var/waiting_room/admin"
     mkdir -p "$PROJECT_DIR/var/waiting_room/public"
+    mkdir -p "$PROJECT_DIR/app/blog_posts/drafts"
     
     # Set permissions only if we have permission to do so (non-fatal)
     chmod 755 "$LOG_DIR" "$BACKUP_DIR" 2>/dev/null || true
@@ -181,7 +182,11 @@ backup_deployment() {
         # Dataset files are covered by the scheduled file backup. Keep this
         # deployment archive best-effort and use the actual project paths.
         local files_backup="$backup_target/deployment_files_${timestamp}.tar.gz"
-        tar -czf "$files_backup" -C "$PROJECT_DIR" pb_files pb_files_depreciated 2>/dev/null \
+        local backup_paths=(pb_files pb_files_depreciated app/blog_posts)
+        if [ -d "$PROJECT_DIR/var/blog_posts" ]; then
+            backup_paths+=(var/blog_posts)
+        fi
+        tar -czf "$files_backup" -C "$PROJECT_DIR" "${backup_paths[@]}" 2>/dev/null \
             || warning "Dataset archive failed; scheduled file backup remains available"
 
         success "Database backup created: $db_backup_file"

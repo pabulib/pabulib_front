@@ -23,3 +23,5 @@ services:
       # - ../scripts:/app/scripts
       # Bind the app runner so edits are picked up too
       - ../run.py:/app/run.py
+      # The citations page reads its bibliography from docs/bib.bib.
+      - ../docs:/app/docs:ro

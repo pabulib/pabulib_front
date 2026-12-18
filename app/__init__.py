@@ -48,11 +48,15 @@ def create_app():
             traces_sample_rate=float(
                 os.environ.get("SENTRY_TRACES_SAMPLE_RATE", "0.1")
             ),
-            # Profiling: configurable sample rate (0.0 to 1.0)
-            # Lower values recommended for production (0.01 = 1%)
-            profiles_sample_rate=float(
-                os.environ.get("SENTRY_PROFILES_SAMPLE_RATE", "0.1")
+            # Continuous profiling tied to traced requests (0.0 to 1.0).
+            # Keep accepting the previous environment variable during migration.
+            profile_session_sample_rate=float(
+                os.environ.get(
+                    "SENTRY_PROFILE_SESSION_SAMPLE_RATE",
+                    os.environ.get("SENTRY_PROFILES_SAMPLE_RATE", "0.1"),
+                )
             ),
+            profile_lifecycle="trace",
             environment=os.environ.get("SENTRY_ENVIRONMENT", "development"),
             release=os.environ.get("SENTRY_RELEASE"),
             # Add default tags for better error organization

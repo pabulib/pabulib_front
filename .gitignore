@@ -102,6 +102,9 @@ var/waiting_room/public/*
 !var/waiting_room/admin/.gitkeep
 !var/waiting_room/public/.gitkeep
 
+# Legacy blog edit storage
+var/blog_posts/
+
 
 # Codex
 .codex

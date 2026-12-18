@@ -59,27 +59,7 @@
     <span>{{ post.title }}</span>
   </div>
 
-  <article class="blog-post-card">
-    <header class="blog-post-header">
-      <h1 class="blog-post-title">{{ post.title }}</h1>
-      <div class="blog-post-meta">
-        <span>{{ post.published_on.day }} {{ post.published_on.strftime('%B %Y') }}</span>
-        <span class="blog-meta-sep">-</span>
-        <span>{{ post.author }}</span>
-      </div>
-      {% if post.tags %}
-      <div class="blog-tag-list">
-        {% for tag in post.tags %}
-        <a href="{{ url_for('main.blog_index', tag=tag) }}" class="blog-tag-chip">{{ tag }}</a>
-        {% endfor %}
-      </div>
-      {% endif %}
-    </header>
-
-    <div class="blog-content">
-      {{ post.body_html|safe }}
-    </div>
-  </article>
+  {% include 'partials/blog_post_content.html' %}
 </section>
 
 {% include 'footer.html' %}

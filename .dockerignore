@@ -14,6 +14,7 @@ pb_files/
 pb_files_depreciated/
 cache/
 var/waiting_room/
+var/blog_posts/
 
 # Environment overrides live under config/
 config/.env

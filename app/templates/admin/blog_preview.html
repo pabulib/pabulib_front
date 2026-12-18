@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Preview {{ post.title }} – Admin{% endblock %}
+{% block bodyClass %}admin{% endblock %}
+{% block body %}
+{% include 'admin/_navbar.html' %}
+<section class="blog-shell blog-shell-post">
+  <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
+    <div class="flex items-center gap-3">
+      <a href="{{ url_for('admin.admin_blog') }}" class="text-sm text-slate-600 hover:text-slate-900">← Blog posts</a>
+      <span class="rounded-full px-3 py-1 text-xs font-semibold {{ 'bg-amber-100 text-amber-800' if post.is_draft else 'bg-green-100 text-green-800' }}">{{ 'Draft preview' if post.is_draft else 'Published preview' }}</span>
+    </div>
+    <a href="{{ url_for('admin.admin_blog_edit', slug=post.slug) }}" class="px-4 py-2 rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">Edit post</a>
+  </div>
+  {% set admin_preview = true %}
+  {% include 'partials/blog_post_content.html' %}
+</section>
+{% endblock %}

@@ -29,6 +29,10 @@
              class="px-3 py-1.5 rounded-md text-sm font-medium transition-colors {{ 'bg-slate-900 text-white' if request.path == url_for('admin.admin_links') else 'text-slate-700 hover:bg-slate-100' }}">
             Links
           </a>
+          <a href="{{ url_for('admin.admin_blog') }}"
+             class="px-3 py-1.5 rounded-md text-sm font-medium transition-colors {{ 'bg-slate-900 text-white' if request.endpoint in ['admin.admin_blog', 'admin.admin_blog_preview', 'admin.admin_blog_edit', 'admin.admin_blog_status'] else 'text-slate-700 hover:bg-slate-100' }}">
+            Blog
+          </a>
           <a href="{{ url_for('admin.admin_newsletter') }}"
              class="px-3 py-1.5 rounded-md text-sm font-medium transition-colors {{ 'bg-slate-900 text-white' if request.path == url_for('admin.admin_newsletter') else 'text-slate-700 hover:bg-slate-100' }}">
             Newsletter

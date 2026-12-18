@@ -21,6 +21,8 @@ fi
 # Default paths if not set in env (fallback)
 PB_FILES="${PB_FILES_DIR:-$PROJECT_DIR/pb_files}"
 PB_FILES_DEPRECIATED="${PB_FILES_DEPRECIATED_DIR:-$PROJECT_DIR/pb_files_depreciated}"
+BLOG_POSTS="$PROJECT_DIR/app/blog_posts"
+LEGACY_BLOG_POST_EDITS="$PROJECT_DIR/var/blog_posts"
 
 # Create backup directory
 mkdir -p "$BACKUP_DIR"
@@ -29,6 +31,12 @@ echo "Starting files backup..."
 echo "Backing up:"
 echo "  - $PB_FILES"
 echo "  - $PB_FILES_DEPRECIATED"
+echo "  - $BLOG_POSTS"
+backup_paths=("$PB_FILES" "$PB_FILES_DEPRECIATED" "$BLOG_POSTS")
+if [ -d "$LEGACY_BLOG_POST_EDITS" ]; then
+    echo "  - $LEGACY_BLOG_POST_EDITS"
+    backup_paths+=("$LEGACY_BLOG_POST_EDITS")
+fi
 
 # Create tarball using gzip compression
 # We verify directories exist before backing up to avoid tar errors
@@ -37,7 +45,7 @@ if [ ! -d "$PB_FILES" ] && [ ! -d "$PB_FILES_DEPRECIATED" ]; then
     exit 1
 fi
 
-tar -czf "$BACKUP_DIR/$FILENAME" "$PB_FILES" "$PB_FILES_DEPRECIATED" 2>/dev/null
+tar -czf "$BACKUP_DIR/$FILENAME" "${backup_paths[@]}" 2>/dev/null
 
 if [ $? -eq 0 ]; then
     echo "Backup created successfully: $BACKUP_DIR/$FILENAME"

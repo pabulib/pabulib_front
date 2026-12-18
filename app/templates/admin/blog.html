@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Admin – Blog{% endblock %}
+{% block bodyClass %}admin{% endblock %}
+{% block body %}
+{% include 'admin/_navbar.html' %}
+<section class="max-w-7xl mx-auto px-4 mt-8 mb-12">
+  <div class="bg-white rounded-lg shadow-lg p-6 sm:p-8">
+    <h1 class="text-3xl font-bold text-slate-800 mb-6">Blog posts</h1>
+    {% for draft, label in [(true, 'Drafts'), (false, 'Published')] %}
+    <div class="{{ 'mt-8' if not loop.first else '' }}">
+      <h2 class="text-xl font-semibold text-slate-800 mb-3">{{ label }}</h2>
+      <div class="border border-slate-200 rounded-lg divide-y divide-slate-200">
+        {% for post in posts if post.is_draft == draft %}
+        <div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <a href="{{ url_for('admin.admin_blog_preview', slug=post.slug) }}" class="font-semibold text-slate-900 hover:text-indigo-600">{{ post.title }}</a>
+            <p class="text-sm text-slate-500 mt-1">{{ post.published_on.strftime('%d %b %Y') }} · {{ post.author }}</p>
+            <p class="text-sm text-slate-600 mt-1">{{ post.summary }}</p>
+          </div>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <a href="{{ url_for('admin.admin_blog_preview', slug=post.slug) }}" class="px-3 py-2 rounded-md border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">Preview</a>
+            <a href="{{ url_for('admin.admin_blog_edit', slug=post.slug) }}" class="px-3 py-2 rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">Edit</a>
+            {% if not post.is_draft %}
+            <a href="{{ url_for('main.blog_post', slug=post.slug) }}" class="px-3 py-2 rounded-md border border-slate-300 text-sm text-slate-700 hover:bg-slate-50">Public post</a>
+            {% endif %}
+          </div>
+        </div>
+        {% else %}
+        <p class="p-4 text-sm text-slate-600">No {{ label|lower }} posts.</p>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -19,6 +19,7 @@ from flask import (
     abort,
     current_app,
     jsonify,
+    make_response,
     redirect,
     render_template,
     request,
@@ -318,8 +319,11 @@ def _send_upload_template_mail(
         admin_user_id=admin_user_id,
     )
 from .services.blog_service import (
+    BlogPostEditConflict,
     get_blog_post as _get_blog_post,
     list_blog_posts as _list_blog_posts,
+    save_blog_post,
+    set_blog_post_draft,
     _render_markdown as _render_markdown,
 )
 from .services import export_service, pb_service
@@ -1362,6 +1366,93 @@ def admin_newsletter_test():
         ok=True,
         message=f"Test sent to {test_email}. Check your inbox, then click Looks good.",
         test_token=test_token,
+    )
+
+
+def _admin_blog_response(template: str, status: int = 200, **context):
+    response = make_response(render_template(template, **context), status)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+@bp.route("/admin/blog")
+def admin_blog():
+    return _admin_blog_response(
+        "admin/blog.html", posts=_list_blog_posts(include_drafts=True)
+    )
+
+
+@bp.route("/admin/blog/<slug>/preview")
+def admin_blog_preview(slug: str):
+    post = _get_blog_post(slug, include_drafts=True)
+    if post is None:
+        abort(404)
+    return _admin_blog_response("admin/blog_preview.html", post=post)
+
+
+@bp.route("/admin/blog/<slug>/edit", methods=["GET", "POST"])
+def admin_blog_edit(slug: str):
+    post = _get_blog_post(slug, include_drafts=True)
+    if post is None:
+        abort(404)
+
+    content = post.source_path.read_text(encoding="utf-8")
+    error = None
+    status = 200
+    expected_version = post.edit_version
+    if request.method == "POST":
+        expected_version = request.form.get("version", "")
+        if "content" not in request.form:
+            abort(400)
+        content = request.form["content"]
+        try:
+            edited = save_blog_post(slug, content, expected_version)
+        except BlogPostEditConflict as exc:
+            error, status = str(exc), 409
+        except ValueError as exc:
+            error, status = str(exc), 400
+        except OSError:
+            current_app.logger.exception("Could not save blog post %s", slug)
+            error, status = "Could not save the post to disk.", 500
+        else:
+            return redirect(url_for("admin.admin_blog_edit", slug=edited.slug, saved=1))
+
+    return _admin_blog_response(
+        "admin/blog_editor.html", status, post=post, content=content,
+        version=expected_version, error=error,
+        saved=request.args.get("saved") == "1",
+        csrf_token=get_admin_csrf_token(),
+    )
+
+
+@bp.route("/admin/blog/<slug>/status", methods=["POST"])
+def admin_blog_status(slug: str):
+    post = _get_blog_post(slug, include_drafts=True)
+    if post is None:
+        abort(404)
+    action = request.form.get("action")
+    if action not in {"publish", "unpublish"}:
+        abort(400)
+    try:
+        set_blog_post_draft(slug, action == "unpublish", request.form.get("version", ""))
+    except BlogPostEditConflict as exc:
+        error, status = str(exc), 409
+    except ValueError as exc:
+        error, status = str(exc), 400
+    except OSError:
+        current_app.logger.exception("Could not change blog post status %s", slug)
+        error, status = "Could not change the post status on disk.", 500
+    else:
+        return redirect(url_for("admin.admin_blog_edit", slug=slug, saved=1))
+    post = _get_blog_post(slug, include_drafts=True)
+    if post is None:
+        abort(404)
+    return _admin_blog_response(
+        "admin/blog_editor.html", status, post=post,
+        content=post.source_path.read_text(encoding="utf-8"),
+        version=post.edit_version, error=error, saved=False,
+        csrf_token=get_admin_csrf_token(),
     )
 
 

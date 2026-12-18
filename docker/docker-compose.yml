@@ -51,6 +51,8 @@ services:
     ports:
       - "${FLASK_PORT:-5050}:${FLASK_PORT:-5050}"
     volumes:
+      # Admin edits and publish/unpublish operations update the Git checkout.
+      - ../app/blog_posts:/app/app/blog_posts
       # Host path for PB files -> container path used by the app
       # HOST_PROJECT_ROOT defaults to .. so relative paths resolve from repo root
       # Set PB_FILES_DIR in config/.env relative to repo root (e.g. ./pb_files) or
@@ -68,7 +70,9 @@ services:
   rule-comparison-worker:
     # Reuse the exact application image so rule-engine versions cannot drift
     # between the web cache reader and the background cache writer.
-    image: pabulib-web
+    # Compose tags the locally built web image as <project>-web.
+    image: ${COMPOSE_PROJECT_NAME}-web
+    pull_policy: never
     env_file:
       - ../config/.env
     environment:
