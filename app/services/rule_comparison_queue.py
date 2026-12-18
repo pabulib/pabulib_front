@@ -15,6 +15,10 @@ from .rule_comparison_service import RULE_ENGINE_VERSION
 ACTIVE_JOB_STATUSES = {"pending", "running"}
 
 
+class QueueCapacityError(RuntimeError):
+    """The bounded queue cannot admit another calculation."""
+
+
 def queue_capacity_message(*, session: Session, file_id: int) -> str | None:
     """Return a user-facing message when admitting another job is unsafe."""
 
@@ -29,15 +33,17 @@ def queue_capacity_message(*, session: Session, file_id: int) -> str | None:
     except ValueError:
         per_file_limit, global_limit = 2, 20
 
-    active = session.query(PBRuleComparisonJob).filter(
+    # A locking read sees jobs committed by the previous admission even under
+    # MySQL's REPEATABLE READ isolation. Call while holding the admission lock.
+    active = session.query(PBRuleComparisonJob.file_id).filter(
         PBRuleComparisonJob.status.in_(ACTIVE_JOB_STATUSES)
-    )
-    if active.filter(PBRuleComparisonJob.file_id == file_id).count() >= per_file_limit:
+    ).with_for_update().all()
+    if sum(row.file_id == file_id for row in active) >= per_file_limit:
         return (
             "This dataset already has enough rule comparisons queued. "
             "Please wait for one to finish before requesting another."
         )
-    if active.count() >= global_limit:
+    if len(active) >= global_limit:
         return (
             "The rule-comparison queue is currently full. "
             "Please try again after the running calculations finish."
@@ -50,9 +56,9 @@ def enqueue_rule_comparison(
 ) -> PBRuleComparisonJob:
     """Create a job or reset its durable queue entry for the current file version."""
 
-    # Serialize first-time inserts for the same file across Gunicorn workers;
-    # otherwise two simultaneous POSTs could race on the unique constraint.
-    session.query(PBFile.id).filter(PBFile.id == pb_file.id).with_for_update().one()
+    # All admissions lock the same existing row until the transaction commits.
+    # A per-file lock alone cannot enforce the global queue limit across files.
+    session.query(PBFile.id).order_by(PBFile.id).limit(1).with_for_update().one()
     job = (
         session.query(PBRuleComparisonJob)
         .filter_by(
@@ -60,8 +66,14 @@ def enqueue_rule_comparison(
             alternative_rule=alternative_rule,
             engine_version=RULE_ENGINE_VERSION,
         )
-        .one_or_none()
+        .populate_existing().with_for_update().one_or_none()
     )
+    if job is not None and job.file_mtime == pb_file.file_mtime:
+        if job.status in ACTIVE_JOB_STATUSES or not job_payload(job)["retryable"]:
+            return job
+    capacity_message = queue_capacity_message(session=session, file_id=pb_file.id)
+    if capacity_message:
+        raise QueueCapacityError(capacity_message)
     now = datetime.utcnow()
     if job is None:
         job = PBRuleComparisonJob(

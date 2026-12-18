@@ -29,6 +29,12 @@
   <button type="button" data-column-help="{{ explanation }}" class="pabustats-info-button inline-flex shrink-0 items-center justify-center rounded-full border border-slate-400 font-bold normal-case leading-none text-slate-500 hover:border-indigo-500 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300" aria-label="{{ label }}: {{ explanation }}" aria-describedby="pabustats-tooltip">i</button>
 </span>
 {%- endmacro %}
+{% macro representation(analysis) -%}
+{% if analysis.recorded_representation_rate is not none and analysis.alternative_representation_rate is not none %}
+<span class="block whitespace-nowrap font-medium text-slate-900"><span title="Recorded outcome">{{ '%.2f%%'|format(analysis.recorded_representation_rate * 100) }}</span> → <span title="Alternative outcome">{{ '%.2f%%'|format(analysis.alternative_representation_rate * 100) }}</span></span>
+<span class="mt-1 block text-xs font-semibold {{ 'text-emerald-700' if analysis.representation_rate_change > 0 else ('text-red-700' if analysis.representation_rate_change < 0 else 'text-slate-600') }}">{{ '%+.2f pp'|format(analysis.representation_rate_change * 100) }}</span>
+{% else %}—{% endif %}
+{%- endmacro %}
 <section class="mx-auto min-w-0 max-w-6xl px-5 pb-24 sm:px-4 sm:pb-32">
   <header class="py-6 sm:py-8">
     <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Pabulib analysis</p>
@@ -188,12 +194,12 @@
           <h2 class="text-2xl font-bold text-slate-900">Recorded outcome vs {{ selected_rule_details.label }}</h2>
           <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">{{ selected_rule_details.description }} Positive representation changes favour the alternative outcome.</p>
           <p class="mt-3 text-sm font-medium text-slate-700">
-            Showing {{ sensitivity_displayed }}{% if sensitivity_cached_total > sensitivity_displayed %} of {{ sensitivity_cached_total }}{% endif %} cached comparisons from {{ sensitivity_eligible_total }} eligible datasets.
+            {{ sensitivity_cached_total }} of {{ sensitivity_eligible_total }} eligible datasets calculated for this rule. Showing {{ sensitivity_displayed }} of {{ sensitivity_filtered_total }} {{ "comparisons" if show_identical else "comparisons with different winners" }}.
           </p>
           {% if selected_rule_details.availability|default('available') == 'development' %}
           <p class="mt-1 text-xs leading-5 text-red-600">Development in progress — this rule is not fully implemented yet.</p>
           {% elif sensitivity_cached_total < sensitivity_eligible_total %}
-          <p class="mt-1 max-w-3xl text-xs leading-5 text-red-600">Cannot see the dataset you are interested in? Comparisons are loaded from cache, so a dataset appears here only after its result has been calculated. Select a dataset below to calculate it now.</p>
+          <p class="mt-1 max-w-3xl text-xs leading-5 text-slate-500">Select a dataset below to queue a missing comparison. Results appear when the calculation finishes.</p>
           {% endif %}
         </div>
         <form method="get" class="flex w-full min-w-0 shrink-0 flex-col gap-3 lg:w-80">
@@ -213,7 +219,11 @@
               {% endfor %}
             </select>
           </label>
-          <a href="{{ url_for('pabustats.export_rule_sensitivity_csv', rule=selected_rule, recorded_rule=selected_recorded_rule) }}" class="text-right text-xs font-semibold text-indigo-700 hover:underline">Download this comparison as CSV</a>
+          <label class="flex items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" name="show_identical" value="1" {{ 'checked' if show_identical else '' }} onchange="this.form.submit()" class="rounded border-slate-300 text-indigo-700" />
+            Show identical outcomes ({{ sensitivity_identical_total }})
+          </label>
+          <a href="{{ url_for('pabustats.export_rule_sensitivity_csv', rule=selected_rule, recorded_rule=selected_recorded_rule, show_identical=1 if show_identical else 0) }}" class="text-right text-xs font-semibold text-indigo-700 hover:underline">Download this comparison as CSV</a>
         </form>
       </div>
       <form id="pabustats-compute-form" class="mt-5 grid min-w-0 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -237,7 +247,7 @@
             <th class="px-4 py-3 text-right">{{ sortable_header('Winner similarity', 'similarity', 'Jaccard similarity between the official and alternative sets of winning projects: intersection divided by union.', 'sensitivity') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Official winners replaced', 'churn', 'Share of official winning projects that are absent from the alternative outcome.', 'sensitivity') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Budget removed / added', 'budget_changed', 'Cost of projects removed from and added to the outcome, each divided by the dataset budget. Sorting uses their combined share.', 'sensitivity') }}</th>
-            <th class="px-4 py-3 text-right">{{ sortable_header('Representation change', 'representation_change', 'Percentage-point change in the share of voter records approving at least one winner. Positive values favour the alternative.', 'sensitivity') }}</th>
+            <th class="px-4 py-3 text-right">{{ sortable_header('Voters who backed a winner', 'representation_change', 'Share of voter records approving at least one winner: recorded outcome, alternative outcome, then the difference in percentage points. Sorted by the difference.', 'sensitivity') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Voters gaining / losing', 'voter_change', 'Voter records represented only by the alternative outcome / only by the official outcome. Sorting uses the net gain.', 'sensitivity') }}</th>
             <th class="px-4 py-3 text-right">{{ sortable_header('Avg. choices change', 'choices_change', 'Change in the mean number of funded choices per voter record: alternative minus official.', 'sensitivity') }}</th>
           </tr>
@@ -255,12 +265,12 @@
             <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%.1f%%'|format(analysis.winner_jaccard * 100) if analysis.winner_jaccard is not none else '—' }}</td>
             <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%.1f%%'|format(analysis.official_winner_churn * 100) if analysis.official_winner_churn is not none else '—' }}</td>
             <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ '%.1f%%'|format(analysis.removed_budget_share * 100) if analysis.removed_budget_share is not none else '—' }} / {{ '%.1f%%'|format(analysis.added_budget_share * 100) if analysis.added_budget_share is not none else '—' }}</td>
-            <td class="px-4 py-4 text-right tabular-nums font-semibold {{ 'text-emerald-700' if analysis.representation_rate_change and analysis.representation_rate_change > 0 else ('text-red-700' if analysis.representation_rate_change and analysis.representation_rate_change < 0 else 'text-slate-700') }}">{{ '%+.1f pp'|format(analysis.representation_rate_change * 100) if analysis.representation_rate_change is not none else '—' }}</td>
+            <td class="px-4 py-4 text-right tabular-nums">{{ representation(analysis) }}</td>
             <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ '{:,}'.format(analysis.voters_gaining_representation or 0) }} / {{ '{:,}'.format(analysis.voters_losing_representation or 0) }}</td>
             <td class="px-4 py-4 text-right tabular-nums font-medium">{{ '%+.2f'|format(analysis.mean_funded_choices_change) if analysis.mean_funded_choices_change is not none else '—' }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="9" class="px-5 py-10 text-center text-slate-500">Rule-sensitivity results will appear after the next Pabustats database refresh.</td></tr>
+          <tr><td colspan="9" class="px-5 py-10 text-center text-slate-500">{{ 'All cached outcomes have identical winners. Select “Show identical outcomes” to view them.' if sensitivity_cached_total and not show_identical else 'No cached comparisons match these filters yet.' }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -278,24 +288,31 @@
           <div><dt class="text-xs text-slate-500">Winner similarity</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.winner_jaccard * 100) if analysis.winner_jaccard is not none else '—' }}</dd></div>
           <div><dt class="text-xs text-slate-500">Official winners replaced</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.official_winner_churn * 100) if analysis.official_winner_churn is not none else '—' }}</dd></div>
           <div><dt class="text-xs text-slate-500">Budget removed / added</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%.1f%%'|format(analysis.removed_budget_share * 100) if analysis.removed_budget_share is not none else '—' }} / {{ '%.1f%%'|format(analysis.added_budget_share * 100) if analysis.added_budget_share is not none else '—' }}</dd></div>
-          <div><dt class="text-xs text-slate-500">Representation change</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%+.1f pp'|format(analysis.representation_rate_change * 100) if analysis.representation_rate_change is not none else '—' }}</dd></div>
+          <div class="col-span-2"><dt class="text-xs text-slate-500">Voters who backed a winner · recorded → alternative</dt><dd class="mt-0.5 tabular-nums">{{ representation(analysis) }}</dd></div>
           <div><dt class="text-xs text-slate-500">Voters gaining / losing</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '{:,}'.format(analysis.voters_gaining_representation or 0) }} / {{ '{:,}'.format(analysis.voters_losing_representation or 0) }}</dd></div>
           <div><dt class="text-xs text-slate-500">Avg. choices change</dt><dd class="mt-0.5 font-medium tabular-nums">{{ '%+.2f'|format(analysis.mean_funded_choices_change) if analysis.mean_funded_choices_change is not none else '—' }}</dd></div>
         </dl>
       </article>
       {% else %}
-      <p class="px-5 py-10 text-center text-sm text-slate-500">Rule-sensitivity results will appear after the next Pabustats database refresh.</p>
+      <p class="px-5 py-10 text-center text-sm text-slate-500">{{ 'All cached outcomes have identical winners. Select “Show identical outcomes” to view them.' if sensitivity_cached_total and not show_identical else 'No cached comparisons match these filters yet.' }}</p>
       {% endfor %}
     </div>
     <div class="border-t border-slate-200 bg-slate-50 px-5 py-3 text-xs leading-5 text-slate-500">
-      Open a dataset for the detailed Rule Comparison.
+      Open a dataset for the detailed Rule Comparison. Sorting applies to this page.
+      {% if page_count > 1 %}
+      <nav class="mt-2 flex items-center gap-4" aria-label="Comparison pages">
+        {% if page > 1 %}<a class="font-semibold text-indigo-700 hover:underline" href="{{ url_for('pabustats.index', tab='sensitivity', rule=selected_rule, recorded_rule=selected_recorded_rule, show_identical=1 if show_identical else 0, page=page-1) }}">Previous</a>{% endif %}
+        <span>Page {{ page }} of {{ page_count }}</span>
+        {% if page < page_count %}<a class="font-semibold text-indigo-700 hover:underline" href="{{ url_for('pabustats.index', tab='sensitivity', rule=selected_rule, recorded_rule=selected_recorded_rule, show_identical=1 if show_identical else 0, page=page+1) }}">Next</a>{% endif %}
+      </nav>
+      {% endif %}
     </div>
   </section>
   {% endif %}
 
   <aside class="mb-8 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-600">
     <strong class="font-semibold text-slate-800">Coverage and methodology.</strong>
-    Both tables currently cover {{ snapshot.analysed_files }} of {{ snapshot.total_files }} current datasets. The supported ballot type is <strong class="font-semibold">approval voting</strong>, and a recorded <code>selected</code> value is required to identify the official winners. Of the datasets not shown, {{ snapshot.missing_selected_field }} have no <code>selected</code> field, {{ snapshot.no_recorded_winners }} record no winners, and {{ snapshot.non_approval_files }} use a non-approval or unspecified ballot type; these categories may overlap. One VOTES row is treated as one voter record.
+    Recorded-outcome metrics cover {{ snapshot.analysed_files }} of {{ snapshot.total_files }} current datasets. Rule comparisons are calculated separately for each alternative; their coverage is shown above. The supported ballot type is <strong class="font-semibold">approval voting</strong>, and a recorded <code>selected</code> value is required to identify the official winners. Of the datasets not shown, {{ snapshot.missing_selected_field }} have no <code>selected</code> field, {{ snapshot.no_recorded_winners }} record no winners, and {{ snapshot.non_approval_files }} use a non-approval or unspecified ballot type; these categories may overlap. One VOTES row is treated as one voter record.
   </aside>
 
   <p class="text-xs leading-5 text-slate-500">Open a dataset to inspect its projects and source data in Preview.</p>
@@ -490,13 +507,20 @@
         computeSubmit.textContent = 'Calculating…';
       }
       if (computeStatus) {
-        computeStatus.textContent = 'Running {{ selected_rule_details.label }} for the selected dataset. This may take some time.';
+        computeStatus.textContent = 'Requesting {{ selected_rule_details.label }} for the selected dataset…';
         computeStatus.className = 'text-xs text-slate-600 sm:col-span-2';
       }
       try {
         const endpoint = '{{ url_for('main.preview_rule_comparison', filename='__FILE__') }}'.replace('__FILE__', encodeURIComponent(filename));
-        const response = await fetch(`${endpoint}?rule={{ selected_rule|urlencode }}`, { method: 'POST' });
-        const payload = await response.json();
+        const comparisonUrl = `${endpoint}?rule={{ selected_rule|urlencode }}`;
+        let response = await fetch(comparisonUrl, { method: 'POST' });
+        let payload = await response.json();
+        while (response.ok && payload.cache_pending && ['pending', 'running'].includes(payload.job_status)) {
+          if (computeStatus) computeStatus.textContent = payload.message;
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+          response = await fetch(comparisonUrl);
+          payload = await response.json();
+        }
         if (!response.ok || !payload.ok || !payload.supported) {
           throw new Error(payload.message || 'The comparison could not be calculated.');
         }
@@ -504,7 +528,10 @@
           computeStatus.textContent = 'Calculation complete. Updating the table…';
           computeStatus.className = 'text-xs font-medium text-emerald-700 sm:col-span-2';
         }
-        window.location.reload();
+        const resultUrl = new URL(window.location.href);
+        resultUrl.searchParams.delete('page');
+        if (payload.sensitivity?.winner_jaccard === 1) resultUrl.searchParams.set('show_identical', '1');
+        window.location.assign(resultUrl);
       } catch (error) {
         if (computeStatus) {
           computeStatus.textContent = error.message || 'The comparison could not be calculated.';

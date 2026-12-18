@@ -726,6 +726,11 @@ function pvFormatPercent(value) {
   }).format(value);
 }
 
+function pvFormatAmount(value) {
+  return Number.isFinite(Number(value))
+    ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(value)) : '—';
+}
+
 function pvEscapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -779,8 +784,8 @@ function pvRenderRuleComparison(data) {
   document.getElementById('pv-alt-table-label').textContent = alternativeLabel;
   document.getElementById('pv-current-rule-count').textContent = `${pvFormatInt(summary.current_count)} winners`;
   document.getElementById('pv-alt-rule-count').textContent = `${pvFormatInt(summary.alternative_count)} winners`;
-  document.getElementById('pv-current-budget-line').textContent = `Budget used: ${pvFormatInt(summary.current_cost)} / ${pvFormatInt(data.budget)}`;
-  document.getElementById('pv-alt-budget-line').textContent = `Budget used: ${pvFormatInt(summary.alternative_cost)} / ${pvFormatInt(data.budget)}`;
+  document.getElementById('pv-current-budget-line').textContent = `Budget used: ${pvFormatAmount(summary.current_cost)} / ${pvFormatAmount(data.budget)}`;
+  document.getElementById('pv-alt-budget-line').textContent = `Budget used: ${pvFormatAmount(summary.alternative_cost)} / ${pvFormatAmount(data.budget)}`;
 
   const sensitivity = data.sensitivity || {};
   const alternativeRate = sensitivity.alternative_representation_rate;
@@ -818,7 +823,7 @@ function pvRenderRuleComparison(data) {
     diffBody.innerHTML = differenceRows.map(row => `
       <tr>
         <td>${pvEscapeHtml(row.name ? String(row.name) : row.project_id)} <span class="pv-cnt">#${pvEscapeHtml(row.project_id)}</span></td>
-        <td>${pvFormatInt(row.cost)}</td>
+        <td>${pvFormatAmount(row.cost)}</td>
         <td>${pvFormatInt(row.votes)}</td>
         <td><span class="pv-compare-bool ${row.selected_current ? 'pv-compare-bool-yes' : 'pv-compare-bool-no'}">${row.selected_current ? 'Yes' : 'No'}</span></td>
         <td><span class="pv-compare-bool ${row.selected_alternative ? 'pv-compare-bool-yes' : 'pv-compare-bool-no'}">${row.selected_alternative ? 'Yes' : 'No'}</span></td>

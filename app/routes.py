@@ -101,7 +101,7 @@ from .services.rule_comparison_queue import (
     enqueue_rule_comparison,
     find_rule_comparison_job,
     job_payload,
-    queue_capacity_message,
+    QueueCapacityError,
 )
 from .utils.file_helpers import is_safe_filename as _is_safe_filename
 from .utils.filename_normalization import normalize_storage_filename
@@ -3847,25 +3847,22 @@ def preview_rule_comparison(filename: str):
                 alternative_rule=alternative_rule,
             )
 
-            # Opening the comparison tab is an explicit request for this
-            # result. Queue a cache miss automatically so the UI never ends in
-            # a dead "not precomputed" state. Active jobs remain idempotent;
-            # failed jobs still require the explicit retry button to avoid an
-            # endless retry loop for unsupported or broken inputs.
-            # Cache misses are durable background jobs. The request never
-            # performs the expensive calculation itself; the resource-limited
-            # worker processes jobs independently from the website.
-            should_enqueue = (
-                request.method == "POST"
-                or job is None
-                or job.file_mtime != pb_file.file_mtime
-                or job.status == "complete"
-            )
+            # Only the rate-limited POST admits work. GET is a cache/status
+            # read, including polling and links followed by crawlers.
+            should_enqueue = request.method == "POST"
             if should_enqueue:
-                capacity_message = queue_capacity_message(
-                    session=session, file_id=pb_file.id
-                )
-                if capacity_message:
+                if (pb_file.vote_type or "").strip().lower() != "approval" or not pb_file.num_selected_projects:
+                    return jsonify({
+                        "ok": False, "supported": False,
+                        "message": "Comparison requires approval ballots and recorded winners.",
+                    }), 400
+                try:
+                    job = enqueue_rule_comparison(
+                        session=session,
+                        pb_file=pb_file,
+                        alternative_rule=alternative_rule,
+                    )
+                except QueueCapacityError as exc:
                     return jsonify(
                         {
                             "ok": False,
@@ -3873,15 +3870,11 @@ def preview_rule_comparison(filename: str):
                             "cache_pending": False,
                             "job_status": "busy",
                             "alternative_rule": alternative_rule,
-                            "message": capacity_message,
+                            "message": str(exc),
                         }
                     ), 429
-                job = enqueue_rule_comparison(
-                    session=session,
-                    pb_file=pb_file,
-                    alternative_rule=alternative_rule,
-                )
-                return jsonify(job_payload(job)), 202
+                status = job_payload(job)
+                return jsonify(status), 202 if status.get("cache_pending") else 200
             if job is not None and job.file_mtime == pb_file.file_mtime:
                 status = job_payload(job)
                 return jsonify(status), 202 if status.get("cache_pending") else 200

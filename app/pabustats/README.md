@@ -55,8 +55,8 @@ The current release is available at `/pabustats`. It includes:
 - a CSV export of the recorded-outcome and rule-sensitivity metrics;
 - stored reasons explaining why a dataset cannot currently be analysed.
 
-The public endpoint only reads stored results. It never parses PB files, runs
-rules, or calculates statistics during a request.
+Pabustats and comparison GET endpoints only read stored results. Missing rule
+comparisons are submitted with a rate-limited POST and processed by the worker.
 
 ### Recorded-outcome metrics
 
@@ -80,7 +80,7 @@ rules, or calculates statistics during a request.
 - final alternative selected by the comparison procedure;
 - winner Jaccard similarity and official-winner churn;
 - removed and added budget shares;
-- change in representation;
+- recorded and alternative representation rates, with the change in percentage points;
 - voter records gaining or losing representation;
 - change in mean funded choices.
 
@@ -222,16 +222,40 @@ unavailability reasons are stored in the database.
 - leave pairwise voter preference and additional rule families for a later
   slice.
 
-Preview computes a selected alternative on demand. The Pabustats refresh
-precomputes the catalog and stores winner Jaccard similarity, official-winner
+Preview queues a selected alternative on demand. The Pabustats refresh
+queues a bounded batch through the same worker, which stores winner Jaccard similarity, official-winner
 churn, removed and added budget shares, alternative representation, voters
 gaining or losing representation, and the mean change in funded choices.
-The web list reads at most 100 lightweight summary rows; full JSON is reserved
+Identical winner sets are hidden by default, with a checkbox to include them.
+Filtering happens in SQL before pagination; CSV respects the same filters.
+The web list reads at most 100 lightweight summary rows per page; full JSON is reserved
 for a single dataset's Preview. Existing JSON-only cache rows are backfilled
 into the summary columns when the runtime schema migration adds those columns.
 
 Use `--rule <rule-id>` to refresh a single alternative while developing. The
-default refresh computes every supported alternative.
+default refresh admits at most 10 new comparisons, subject to the shared queue
+limits (20 active globally, 2 per file). Existing failed jobs are not retried by
+the batch script. Files with one project or all projects funded are skipped by
+batch selection, but remain available by explicit filename.
+
+```bash
+# Refresh recorded metrics only; run inside the resource-limited worker container.
+python -m scripts.pabustats_refresh --recorded-only
+# Admit a small batch without rerunning recorded metrics.
+python -m scripts.pabustats_refresh --rules-only --rule equalshares/add1 --max-jobs 10
+```
+
+The single worker has a 0.5 CPU quota and 5 GiB container memory limit in both
+Compose configurations. Each disposable computation has a positive wall-clock
+timeout (900 seconds by default) and a 3072 MiB address-space limit. Repeated
+crashes stop after three attempts. A time/memory-limit failure cannot be
+automatically requeued for the same file and engine version.
+
+Schema 7 preserves fractional recorded spend; comparison engine v3 also
+preserves fractional costs and includes empty VOTES rows in representation
+denominators. To refresh metrics of known v2 allocations without rerunning
+unchanged rule algorithms, use `python -m scripts.rule_comparison_refresh_metrics`.
+Unversioned legacy results are never promoted by this command.
 
 ### Phase 3 — comparisons and research outputs
 

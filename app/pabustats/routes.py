@@ -139,6 +139,69 @@ def _library_snapshot() -> dict[str, int]:
     }
 
 
+def _comparable_recorded_rule(selected_rule):
+    rule = func.lower(func.trim(PBFile.rule_raw))
+    return and_(
+        rule.notin_(["", "unknown", "n/a", "not specified"]),
+        rule != selected_rule,
+    )
+
+
+def _sensitivity_query(session, selected_rule, recorded_rule=""):
+    """Use the same current-cache selection for the table and CSV."""
+    query = (
+        session.query(
+            PBFile.file_name.label("filename"),
+            PBFile.country.label("country"),
+            PBFile.unit.label("unit"),
+            PBFile.instance.label("instance"),
+            PBFile.subunit.label("subunit"),
+            PBFile.rule_raw.label("recorded_rule"),
+            PBRuleComparison.comparison_selected.label("comparison_selected"),
+            PBRuleComparison.winner_jaccard.label("winner_jaccard"),
+            PBRuleComparison.official_winner_churn.label(
+                "official_winner_churn"
+            ),
+            PBRuleComparison.removed_budget_share.label(
+                "removed_budget_share"
+            ),
+            PBRuleComparison.added_budget_share.label("added_budget_share"),
+            PBRuleComparison.alternative_representation_rate.label(
+                "alternative_representation_rate"
+            ),
+            PBRuleComparison.representation_rate_change.label(
+                "representation_rate_change"
+            ),
+            PBRuleComparison.voters_gaining_representation.label(
+                "voters_gaining_representation"
+            ),
+            PBRuleComparison.voters_losing_representation.label(
+                "voters_losing_representation"
+            ),
+            PBRuleComparison.mean_funded_choices_change.label(
+                "mean_funded_choices_change"
+            ),
+        )
+        .join(
+            PBRuleComparison,
+            and_(
+                PBRuleComparison.file_id == PBFile.id,
+                PBRuleComparison.file_mtime == PBFile.file_mtime,
+            ),
+        )
+        .filter(
+            PBFile.is_current.is_(True),
+            PBRuleComparison.alternative_rule == selected_rule,
+            PBRuleComparison.engine_version == RULE_ENGINE_VERSION,
+            PBRuleComparison.winner_jaccard.isnot(None),
+            _comparable_recorded_rule(selected_rule),
+        )
+    )
+    if recorded_rule:
+        query = query.filter(PBFile.rule_raw == recorded_rule)
+    return query
+
+
 @bp.get("")
 @bp.get("/")
 def index():
@@ -151,7 +214,9 @@ def index():
     if selected_rule not in RULE_CATALOG:
         selected_rule = "equalshares/add1"
     selected_recorded_rule = str(request.args.get("recorded_rule") or "").strip()
+    show_identical = request.args.get("show_identical") == "1"
 
+    page = max(1, request.args.get("page", 1, type=int) or 1)
     with get_session() as session:
         recorded_rule_options = [
             value
@@ -177,115 +242,37 @@ def index():
             .all()
         )
         rows = [_row_payload(file, analysis) for file, analysis in result_rows]
-        sensitivity_result_rows = (
-            session.query(
-                PBFile.file_name.label("filename"),
-                PBFile.country.label("country"),
-                PBFile.unit.label("unit"),
-                PBFile.instance.label("instance"),
-                PBFile.subunit.label("subunit"),
-                PBFile.rule_raw.label("recorded_rule"),
-                PBRuleComparison.comparison_selected.label("comparison_selected"),
-                PBRuleComparison.winner_jaccard.label("winner_jaccard"),
-                PBRuleComparison.official_winner_churn.label(
-                    "official_winner_churn"
-                ),
-                PBRuleComparison.removed_budget_share.label(
-                    "removed_budget_share"
-                ),
-                PBRuleComparison.added_budget_share.label("added_budget_share"),
-                PBRuleComparison.alternative_representation_rate.label(
-                    "alternative_representation_rate"
-                ),
-                PBRuleComparison.representation_rate_change.label(
-                    "representation_rate_change"
-                ),
-                PBRuleComparison.voters_gaining_representation.label(
-                    "voters_gaining_representation"
-                ),
-                PBRuleComparison.voters_losing_representation.label(
-                    "voters_losing_representation"
-                ),
-                PBRuleComparison.mean_funded_choices_change.label(
-                    "mean_funded_choices_change"
-                ),
-            )
-            .join(
-                PBRuleComparison,
-                and_(
-                    PBRuleComparison.file_id == PBFile.id,
-                    PBRuleComparison.file_mtime == PBFile.file_mtime,
-                ),
-            )
-            .filter(
-                PBFile.is_current.is_(True),
-                PBRuleComparison.alternative_rule == selected_rule,
-                PBRuleComparison.engine_version == RULE_ENGINE_VERSION,
-                PBRuleComparison.winner_jaccard.isnot(None),
-                or_(
-                    PBFile.rule_raw.is_(None),
-                    func.lower(PBFile.rule_raw) != selected_rule,
-                ),
-            )
+        sensitivity_result_rows = _sensitivity_query(
+            session, selected_rule, selected_recorded_rule
         )
-        if selected_recorded_rule:
+        sensitivity_cached_total = sensitivity_result_rows.count()
+        sensitivity_identical_total = sensitivity_result_rows.filter(
+            PBRuleComparison.winner_jaccard == 1
+        ).count()
+        if not show_identical:
             sensitivity_result_rows = sensitivity_result_rows.filter(
-                PBFile.rule_raw == selected_recorded_rule
+                PBRuleComparison.winner_jaccard < 1
             )
+        sensitivity_filtered_total = sensitivity_result_rows.count()
+        page_count = max(1, (sensitivity_filtered_total + 99) // 100)
+        page = min(page, page_count)
         sensitivity_rows = [
             _comparison_summary_row_payload(row)
             for row in sensitivity_result_rows.order_by(
-                PBRuleComparison.official_winner_churn.desc(),
+                PBRuleComparison.winner_jaccard.asc(),
                 PBFile.file_name.asc(),
-            )
-            .limit(100)
-            .all()
+            ).offset((page - 1) * 100).limit(100).all()
         ]
-        sensitivity_cached_total = (
-            sensitivity_result_rows.order_by(None)
-            .with_entities(func.count(PBRuleComparison.id))
-            .scalar()
-            or 0
-        )
-        sensitivity_eligible_total = (
-            session.query(func.count(PBFile.id))
-            .join(
-                PabustatsAnalysis,
-                PabustatsAnalysis.file_id == PBFile.id,
-            )
-            .filter(
-                PBFile.is_current.is_(True),
-                PabustatsAnalysis.status == "ready",
-                or_(
-                    PBFile.rule_raw.is_(None),
-                    func.lower(PBFile.rule_raw) != selected_rule,
-                ),
-            )
+        eligible = _analysis_query(session, "", "ready").filter(
+            _comparable_recorded_rule(selected_rule)
         )
         if selected_recorded_rule:
-            sensitivity_eligible_total = sensitivity_eligible_total.filter(
-                PBFile.rule_raw == selected_recorded_rule
-            )
-        sensitivity_eligible_total = sensitivity_eligible_total.scalar() or 0
+            eligible = eligible.filter(PBFile.rule_raw == selected_recorded_rule)
+        sensitivity_eligible_total = eligible.count()
         comparison_candidates = (
-            session.query(PBFile.file_name, PBFile.unit, PBFile.instance, PBFile.subunit)
-            .join(PabustatsAnalysis, PabustatsAnalysis.file_id == PBFile.id)
-            .filter(
-                PBFile.is_current.is_(True),
-                PabustatsAnalysis.status == "ready",
-                or_(
-                    PBFile.rule_raw.is_(None),
-                    func.lower(PBFile.rule_raw) != selected_rule,
-                ),
-            )
-        )
-        if selected_recorded_rule:
-            comparison_candidates = comparison_candidates.filter(
-                PBFile.rule_raw == selected_recorded_rule
-            )
-        comparison_candidates = (
-            comparison_candidates
-            .order_by(PBFile.unit.asc(), PBFile.instance.desc(), PBFile.file_name.asc())
+            eligible.with_entities(
+                PBFile.file_name, PBFile.unit, PBFile.instance, PBFile.subunit
+            ).order_by(PBFile.unit.asc(), PBFile.instance.desc(), PBFile.file_name.asc())
             .all()
         )
 
@@ -296,6 +283,11 @@ def index():
         total=len(rows),
         sensitivity_rows=sensitivity_rows,
         sensitivity_cached_total=sensitivity_cached_total,
+        sensitivity_identical_total=sensitivity_identical_total,
+        sensitivity_filtered_total=sensitivity_filtered_total,
+        show_identical=show_identical,
+        page=page,
+        page_count=page_count,
         sensitivity_eligible_total=sensitivity_eligible_total,
         sensitivity_displayed=len(sensitivity_rows),
         comparison_candidates=[
@@ -427,6 +419,7 @@ def export_rule_sensitivity_csv():
     if selected_rule not in RULE_CATALOG:
         selected_rule = "equalshares/add1"
     selected_recorded_rule = str(request.args.get("recorded_rule") or "").strip()
+    show_identical = request.args.get("show_identical") == "1"
 
     output = io.StringIO(newline="")
     writer = csv.writer(output)
@@ -443,6 +436,7 @@ def export_rule_sensitivity_csv():
             "official_winner_churn",
             "removed_budget_share",
             "added_budget_share",
+            "recorded_representation_rate",
             "alternative_representation_rate",
             "representation_rate_change",
             "voters_gaining_representation",
@@ -452,57 +446,9 @@ def export_rule_sensitivity_csv():
         ]
     )
     with get_session() as session:
-        cached_rows = (
-            session.query(
-                PBFile.file_name.label("filename"),
-                PBFile.country.label("country"),
-                PBFile.unit.label("unit"),
-                PBFile.instance.label("instance"),
-                PBFile.subunit.label("subunit"),
-                PBFile.rule_raw.label("recorded_rule"),
-                PBRuleComparison.comparison_selected.label("comparison_selected"),
-                PBRuleComparison.winner_jaccard.label("winner_jaccard"),
-                PBRuleComparison.official_winner_churn.label(
-                    "official_winner_churn"
-                ),
-                PBRuleComparison.removed_budget_share.label(
-                    "removed_budget_share"
-                ),
-                PBRuleComparison.added_budget_share.label("added_budget_share"),
-                PBRuleComparison.alternative_representation_rate.label(
-                    "alternative_representation_rate"
-                ),
-                PBRuleComparison.representation_rate_change.label(
-                    "representation_rate_change"
-                ),
-                PBRuleComparison.voters_gaining_representation.label(
-                    "voters_gaining_representation"
-                ),
-                PBRuleComparison.voters_losing_representation.label(
-                    "voters_losing_representation"
-                ),
-                PBRuleComparison.mean_funded_choices_change.label(
-                    "mean_funded_choices_change"
-                ),
-            )
-            .join(
-                PBRuleComparison,
-                and_(
-                    PBRuleComparison.file_id == PBFile.id,
-                    PBRuleComparison.file_mtime == PBFile.file_mtime,
-                ),
-            )
-            .filter(
-                PBFile.is_current.is_(True),
-                PBRuleComparison.alternative_rule == selected_rule,
-                PBRuleComparison.engine_version == RULE_ENGINE_VERSION,
-                PBRuleComparison.winner_jaccard.isnot(None),
-            )
-        )
-        if selected_recorded_rule:
-            cached_rows = cached_rows.filter(
-                PBFile.rule_raw == selected_recorded_rule
-            )
+        cached_rows = _sensitivity_query(session, selected_rule, selected_recorded_rule)
+        if not show_identical:
+            cached_rows = cached_rows.filter(PBRuleComparison.winner_jaccard < 1)
         cached_rows = cached_rows.order_by(PBFile.file_name.asc())
         for cached_row in cached_rows.yield_per(250):
             row = _comparison_summary_row_payload(cached_row)
@@ -520,6 +466,7 @@ def export_rule_sensitivity_csv():
                     metrics.official_winner_churn,
                     metrics.removed_budget_share,
                     metrics.added_budget_share,
+                    metrics.recorded_representation_rate,
                     metrics.alternative_representation_rate,
                     metrics.representation_rate_change,
                     metrics.voters_gaining_representation,
@@ -575,6 +522,11 @@ def _comparison_summary_row_payload(row) -> dict:
         "subunit": row.subunit or "",
         "rule": row.recorded_rule or "—",
         "analysis": SimpleNamespace(
+            recorded_representation_rate=(
+                row.alternative_representation_rate - row.representation_rate_change
+                if row.alternative_representation_rate is not None
+                and row.representation_rate_change is not None else None
+            ),
             comparison_selected=(
                 RULE_CATALOG.get(row.comparison_selected, {}).get(
                     "label", row.comparison_selected

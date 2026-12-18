@@ -83,6 +83,16 @@ v3;3
         result = self._analyse("", vote_type="score")
 
         self.assertFalse(result["ok"])
+
+    def test_preserves_fractional_spend_and_counts_empty_ballots(self):
+        result = self._analyse(self.FIXTURE.replace("A;60", "A;59.25") + "v4;\n")
+        self.assertEqual(result["summary"]["selected_cost"], 99.25)
+        self.assertEqual(result["summary"]["budget_utilisation"], .9925)
+        self.assertEqual(result["summary"]["representation_rate"], .5)
+
+    def test_rejects_nonfinite_budget(self):
+        result = self._analyse(self.FIXTURE.replace("budget;100", "budget;NaN"))
+        self.assertFalse(result["ok"])
         self.assertEqual(result["status"], "unavailable")
 
     def test_requires_cost_for_each_selected_project(self):

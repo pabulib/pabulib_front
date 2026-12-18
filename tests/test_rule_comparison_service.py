@@ -7,6 +7,8 @@ from app.services.rule_comparison_service import (
     RULE_ENGINE_VERSION,
     _compute_rule_comparison,
     _sync_comparison_summary,
+    _build_approvers,
+    _build_sensitivity_metrics,
 )
 from app.models import PBRuleComparison
 
@@ -83,6 +85,60 @@ v5;4
             alternative_rule="not-a-rule",
         )
         self.assertFalse(result["supported"])
+
+    def test_metrics_match_hand_calculated_outcomes(self):
+        result = _compute_rule_comparison("fixture.pb", self.path, "greedy-cost-ratio")
+        self.assertEqual(set(result["winners"]["alternative"]), {"2", "3", "4"})
+        metrics = result["sensitivity"]
+        self.assertEqual(metrics["winner_jaccard"], 1 / 4)
+        self.assertEqual(metrics["official_winner_churn"], 1 / 2)
+        self.assertEqual(metrics["removed_budget_share"], .8)
+        self.assertEqual(metrics["added_budget_share"], .6)
+        self.assertEqual(metrics["recorded_representation_rate"], .8)
+        self.assertEqual(metrics["alternative_representation_rate"], 1)
+        self.assertEqual(metrics["representation_rate_change"], .2)
+        self.assertEqual(metrics["voters_gaining_representation"], 1)
+        self.assertEqual(metrics["voters_losing_representation"], 0)
+
+    def test_empty_ballots_remain_in_representation_denominator(self):
+        _, voters, approvals = _build_approvers(
+            {"1": {}, "2": {}}, {"a": {"vote": ["1"]}, "b": {"vote": []}}
+        )
+        self.assertEqual(len(voters), 2)
+        metrics = _build_sensitivity_metrics(
+            current_winners=["1"], alternative_winners=["2"],
+            project_costs={"1": 1, "2": 1}, voter_approvals=approvals, total_budget=1,
+        )
+        self.assertEqual(metrics["recorded_representation_rate"], .5)
+        self.assertEqual(metrics["representation_rate_change"], -.5)
+
+    def test_fractional_costs_and_budget_are_preserved(self):
+        self.path.write_text(self.FIXTURE.replace("budget;100", "budget;100.75")
+                             .replace("Popular;80", "Popular;80.25"), encoding="utf-8")
+        result = _compute_rule_comparison("fixture.pb", self.path, "greedy-cost-ratio")
+        self.assertEqual(result["budget"], 100.75)
+        self.assertEqual(result["summary"]["current_cost"], 100.25)
+        self.assertAlmostEqual(result["sensitivity"]["removed_budget_share"], 80.25 / 100.75)
+
+    def test_metric_refresh_preserves_winners_without_running_rules(self):
+        from scripts.rule_comparison_refresh_metrics import refresh_payload
+        from unittest.mock import patch
+        payload = _compute_rule_comparison("fixture.pb", self.path, "greedy-cost-ratio")
+        payload["sensitivity"]["alternative_representation_rate"] = 0
+        with patch("app.services.rule_comparison_service._run_pabutools_rule") as run:
+            refreshed = refresh_payload(payload, self.path)
+            run.assert_not_called()
+        self.assertEqual(refreshed["winners"], payload["winners"])
+        self.assertEqual(refreshed["sensitivity"]["alternative_representation_rate"], 1)
+
+    def test_rejects_invalid_budget_and_missing_costs(self):
+        for content in (
+            self.FIXTURE.replace("budget;100", "budget;0"),
+            self.FIXTURE.replace("budget;100", "budget;NaN"),
+            self.FIXTURE.replace("Efficient;20", "Efficient;"),
+        ):
+            self.path.write_text(content, encoding="utf-8")
+            self.assertFalse(_compute_rule_comparison("fixture.pb", self.path, "greedy")["ok"])
 
     def test_rejects_comparing_a_recorded_rule_with_itself(self):
         source = self.path.read_text(encoding="utf-8").replace(

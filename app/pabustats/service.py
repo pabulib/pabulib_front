@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime
 from pathlib import Path
 from statistics import mean, median
@@ -15,7 +16,7 @@ from ..models import PabustatsAnalysis, PBFile
 from ..utils.load_pb_file import parse_pb_lines
 
 
-ANALYSIS_SCHEMA_VERSION = 6
+ANALYSIS_SCHEMA_VERSION = 7
 
 
 def get_or_compute_recorded_analysis(
@@ -76,6 +77,16 @@ def get_or_compute_recorded_analysis(
     cached.file_id = file.id
     cached.file_mtime = file.file_mtime
     cached.file_name = file.file_name
+    # Legacy sensitivity columns belonged to the previous recorded analysis.
+    # Current alternatives are read from the versioned rule-comparison cache.
+    for field in (
+        "comparison_status", "comparison_rule", "comparison_selected",
+        "winner_jaccard", "official_winner_churn", "removed_budget_share",
+        "added_budget_share", "alternative_representation_rate",
+        "representation_rate_change", "voters_gaining_representation",
+        "voters_losing_representation", "mean_funded_choices_change",
+    ):
+        setattr(cached, field, None)
     cached.schema_version = ANALYSIS_SCHEMA_VERSION
     cached.status = payload["status"]
     cached.message = str(payload.get("message") or "")[:512] or None
@@ -162,7 +173,7 @@ def _compute_recorded_analysis(file: PBFile) -> dict[str, Any]:
 
     represented = sum(value > 0 for value in approved_winner_counts)
     analysed_voters = len(approved_winner_counts)
-    selected_cost = int(round(sum(project_costs.values())))
+    selected_cost = math.fsum(project_costs.values())
     # Matches the winner set and cost basis used elsewhere (Preview's "Budget
     # used" line, and the Rule sensitivity table's removed/added budget
     # shares): every non-zero `selected` value is an official winner and its
@@ -188,7 +199,7 @@ def _compute_recorded_analysis(file: PBFile) -> dict[str, Any]:
             "representation": "A voter approves at least one recorded winner.",
         },
         "summary": {
-            "budget": int(round(budget)),
+            "budget": budget,
             "selected_projects": len(selected_ids),
             "selected_cost": selected_cost,
             "budget_utilisation": budget_utilisation,
@@ -344,7 +355,8 @@ def _nonnegative_number(value: Any) -> float | None:
 def _number(value: Any) -> float | None:
     try:
         text = str(value if value is not None else "").strip().replace(",", ".")
-        return float(text) if text else None
+        number = float(text) if text else None
+        return number if number is not None and math.isfinite(number) else None
     except (TypeError, ValueError):
         return None
 

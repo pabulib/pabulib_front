@@ -516,7 +516,7 @@ class PabustatsAnalysis(Base):
     message: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
 
     analysed_voters: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    selected_cost: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    selected_cost: Mapped[Optional[float]] = mapped_column(Float(53), nullable=True)
     budget_utilisation: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     represented_voters: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     unrepresented_voters: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

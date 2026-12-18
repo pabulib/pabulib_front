@@ -5,6 +5,7 @@ Service for computing and caching beta rule comparison data for PB files.
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
@@ -15,7 +16,7 @@ from ..models import PBFile, PBRuleComparison
 from ..utils.load_pb_file import parse_pb_lines
 
 
-RULE_ENGINE_VERSION = "pabutools-1.2.3-v2"
+RULE_ENGINE_VERSION = "pabutools-1.2.3-v3"
 
 COMPARISON_SUMMARY_FIELDS = (
     "winner_jaccard",
@@ -322,7 +323,9 @@ def _compute_rule_comparison(
         }
 
     try:
-        total_budget = int(float(str(meta.get("budget") or "").strip().replace(",", ".")))
+        total_budget = float(str(meta.get("budget") or "").strip().replace(",", "."))
+        if not math.isfinite(total_budget) or total_budget <= 0:
+            raise ValueError("Budget must be finite and positive.")
     except Exception:
         return {
             "ok": False,
@@ -349,7 +352,7 @@ def _compute_rule_comparison(
         }
 
     project_costs = _extract_project_costs(projects)
-    if not project_costs:
+    if not project_costs or len(project_costs) != len(projects):
         return {
             "ok": False,
             "supported": False,
@@ -357,7 +360,7 @@ def _compute_rule_comparison(
             "current_rule": current_rule,
             "alternative_rule": alternative_rule,
             "vote_type": vote_type,
-            "message": "No usable project costs were found for rule comparison.",
+            "message": "Every project needs a finite, non-negative cost for rule comparison.",
         }
 
     approvers, voter_ids, voter_approvals = _build_approvers(projects, votes)
@@ -415,9 +418,9 @@ def _build_sensitivity_metrics(
     *,
     current_winners: List[str],
     alternative_winners: List[str],
-    project_costs: Dict[str, int],
+    project_costs: Dict[str, float],
     voter_approvals: Dict[str, set[str]],
-    total_budget: int,
+    total_budget: float,
 ) -> Dict[str, Any]:
     current = set(current_winners)
     alternative = set(alternative_winners)
@@ -439,6 +442,9 @@ def _build_sensitivity_metrics(
         ),
         "removed_budget_share": removed_cost / total_budget if total_budget else None,
         "added_budget_share": added_cost / total_budget if total_budget else None,
+        "recorded_representation_rate": (
+            current_represented / voters if voters else None
+        ),
         "alternative_representation_rate": (
             alternative_represented / voters if voters else None
         ),
@@ -540,15 +546,15 @@ def _run_pabutools_rule(file_path: Path, rule_id: str) -> List[str]:
     return sorted(str(project.name) for project in outcome)
 
 
-def _extract_project_costs(projects: Dict[str, Dict[str, Any]]) -> Dict[str, int]:
-    costs: Dict[str, int] = {}
+def _extract_project_costs(projects: Dict[str, Dict[str, Any]]) -> Dict[str, float]:
+    costs: Dict[str, float] = {}
     for pid, project in projects.items():
         try:
             raw = str(project.get("cost") or "").strip().replace(",", ".")
             if not raw:
                 continue
-            cost = int(float(raw))
-            if cost > 0:
+            cost = float(raw)
+            if math.isfinite(cost) and cost >= 0:
                 costs[str(pid)] = cost
         except Exception:
             continue
@@ -564,9 +570,8 @@ def _build_approvers(
     voter_approvals: Dict[str, set[str]] = {}
 
     for voter_id, vote in votes.items():
-        raw_vote = vote.get("vote")
-        if not raw_vote:
-            continue
+        # Every VOTES row counts, including a voter who approved no projects.
+        raw_vote = vote.get("vote") or []
         voter_id_str = str(voter_id)
         voter_ids.append(voter_id_str)
         seen_for_voter = set()
@@ -625,7 +630,7 @@ def _build_comparison_payload(
     filename: str,
     current_rule: str,
     alternative_rule: str,
-    total_budget: int,
+    total_budget: float,
     projects: Dict[str, Dict[str, Any]],
     approvers: Dict[str, List[str]],
     current_winners: List[str],
@@ -663,6 +668,11 @@ def _build_comparison_payload(
     alternative_cost = _winner_cost(alternative_winners, projects)
 
     notes = []
+    if current_cost > total_budget + 1e-6:
+        notes.append(
+            "Recorded winners cost more than the declared budget. The alternative "
+            "uses the declared budget, so the two outcomes have different funding limits."
+        )
 
     return {
         "ok": True,
@@ -696,16 +706,16 @@ def _build_comparison_payload(
     }
 
 
-def _winner_cost(winner_ids: List[str], projects: Dict[str, Dict[str, Any]]) -> int:
-    total = 0
-    for pid in winner_ids:
-        total += _safe_project_cost(projects.get(pid, {}).get("cost"))
-    return total
+def _winner_cost(winner_ids: List[str], projects: Dict[str, Dict[str, Any]]) -> float:
+    return math.fsum(
+        _safe_project_cost(projects.get(pid, {}).get("cost")) for pid in winner_ids
+    )
 
 
-def _safe_project_cost(value: Any) -> int:
+def _safe_project_cost(value: Any) -> float:
     try:
-        return int(float(str(value or "").strip().replace(",", ".")))
+        cost = float(str(value or "").strip().replace(",", "."))
+        return cost if math.isfinite(cost) and cost >= 0 else 0
     except Exception:
         return 0
 
@@ -715,6 +725,6 @@ def _is_selected(value: Any) -> bool:
     if text in {"true", "yes", "y"}:
         return True
     try:
-        return int(float(text)) > 0
+        return float(text) > 0
     except Exception:
         return False

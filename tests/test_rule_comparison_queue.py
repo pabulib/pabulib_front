@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timedelta
 
 from sqlalchemy import create_engine
@@ -13,6 +14,7 @@ from app.services.rule_comparison_queue import (
     find_rule_comparison_job,
     job_payload,
     queue_capacity_message,
+    QueueCapacityError,
 )
 
 
@@ -123,6 +125,26 @@ class RuleComparisonQueueTests(unittest.TestCase):
             self.assertIsNotNone(
                 queue_capacity_message(session=session, file_id=self.file_id)
             )
+            with self.assertRaises(QueueCapacityError):
+                enqueue_rule_comparison(session=session, pb_file=pb_file,
+                                        alternative_rule="greedy")
+            # Polling/reposting an already admitted job still works at capacity.
+            self.assertEqual(enqueue_rule_comparison(
+                session=session, pb_file=pb_file, alternative_rule="phragmen"
+            ).status, "pending")
+
+    @patch.dict("os.environ", {"RULE_COMPARISON_MAX_ACTIVE_PER_FILE": "1",
+                               "RULE_COMPARISON_MAX_ACTIVE_GLOBAL": "1"})
+    def test_global_limit_applies_across_datasets(self):
+        with self.Session.begin() as session:
+            first = session.get(PBFile, self.file_id)
+            enqueue_rule_comparison(session=session, pb_file=first, alternative_rule="greedy")
+            other = PBFile(file_name="other.pb", path="/tmp/other.pb", group_key="other",
+                           file_mtime=first.file_mtime, ingested_at=first.file_mtime, is_current=True)
+            session.add(other)
+            session.flush()
+            with self.assertRaises(QueueCapacityError):
+                enqueue_rule_comparison(session=session, pb_file=other, alternative_rule="greedy")
 
     def test_timeout_failure_is_not_offered_for_automatic_retry(self):
         with self.Session.begin() as session:
@@ -139,6 +161,9 @@ class RuleComparisonQueueTests(unittest.TestCase):
             self.assertTrue(payload["too_expensive"])
             self.assertFalse(payload["retryable"])
             self.assertEqual(payload["message"], job.last_error)
+            self.assertEqual(enqueue_rule_comparison(
+                session=session, pb_file=pb_file, alternative_rule="phragmen"
+            ).status, "failed")
 
 
 if __name__ == "__main__":

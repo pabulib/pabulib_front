@@ -106,6 +106,14 @@ def get_runtime_schema_statements() -> list[str]:
             )
 
     if "pabustats_analyses" in table_names:
+        selected_cost_type = next(
+            (col["type"] for col in inspector.get_columns("pabustats_analyses")
+             if col["name"] == "selected_cost"), None
+        )
+        if selected_cost_type is not None and "INT" in str(selected_cost_type).upper():
+            statements.append(
+                "ALTER TABLE pabustats_analyses MODIFY COLUMN selected_cost DOUBLE NULL"
+            )
         pabustats_columns = {
             col["name"] for col in inspector.get_columns("pabustats_analyses")
         }
@@ -213,6 +221,7 @@ def get_runtime_schema_statements() -> list[str]:
                 WHERE JSON_VALID(data) = 1
                   AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.ok')) = 'true'
                   AND winner_jaccard IS NULL
+                  AND JSON_EXTRACT(data, '$.sensitivity.winner_jaccard') IS NOT NULL
                 """
         )
         if (

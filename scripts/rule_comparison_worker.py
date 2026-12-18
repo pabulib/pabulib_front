@@ -7,6 +7,8 @@ import json
 import logging
 import multiprocessing
 import os
+import resource
+import signal
 import tempfile
 import time
 from datetime import datetime, timedelta
@@ -24,16 +26,33 @@ from app.services.rule_comparison_service import (
 LOG = logging.getLogger("rule-comparison-worker")
 
 
+class WorkerShutdown(KeyboardInterrupt):
+    pass
+
+
+def _shutdown_worker(_signal, _frame):
+    # Python is PID 1 in this container: install an explicit SIGTERM handler.
+    raise WorkerShutdown()
+
+
 def _compute_job_to_file(
     filename: str, path: str, alternative_rule: str, result_path: str
 ) -> None:
     """Compute in a disposable child process and persist its small result."""
 
     try:
+        # Keep a single job below the container's limit so an OOM does not
+        # kill the supervisor and leave the job stuck as running.
+        memory_bytes = max(256, int(os.environ.get(
+            "RULE_COMPARISON_JOB_MEMORY_MB", "3072"
+        ))) * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
         result = _compute_rule_comparison(
             filename, Path(path), alternative_rule
         )
         payload = {"result": result}
+    except MemoryError:
+        payload = {"error": "This comparison is too expensive to compute safely on this server (memory limit)."}
     except Exception as exc:
         payload = {"error": f"{exc.__class__.__name__}: {exc}"}
     Path(result_path).write_text(json.dumps(payload), encoding="utf-8")
@@ -46,10 +65,11 @@ def _compute_with_timeout(
     timeout_seconds: int,
 ) -> dict:
     if timeout_seconds <= 0:
-        return _compute_rule_comparison(filename, path, alternative_rule)
+        raise ValueError("A positive computation timeout is required.")
 
     fd, result_path = tempfile.mkstemp(prefix="rule-comparison-", suffix=".json")
     os.close(fd)
+    process = None
     try:
         context = multiprocessing.get_context("spawn")
         process = context.Process(
@@ -71,6 +91,10 @@ def _compute_with_timeout(
                 f"server (time limit: {minutes} {minute_word})."
             )
 
+        if process.exitcode != 0 or not Path(result_path).stat().st_size:
+            raise RuntimeError(
+                f"Computation process exited without a result (exit code {process.exitcode})."
+            )
         payload = json.loads(Path(result_path).read_text(encoding="utf-8"))
         if payload.get("error"):
             raise RuntimeError(payload["error"])
@@ -80,12 +104,33 @@ def _compute_with_timeout(
             )
         return payload["result"]
     finally:
+        if process is not None and process.is_alive():
+            process.kill()
+            process.join()
         Path(result_path).unlink(missing_ok=True)
 
 
 def _claim_next_job(stale_after_seconds: int) -> int | None:
     stale_before = datetime.utcnow() - timedelta(seconds=stale_after_seconds)
     with get_session() as session:
+        session.query(PBRuleComparisonJob).filter(
+            PBRuleComparisonJob.status == "pending",
+            PBRuleComparisonJob.engine_version != RULE_ENGINE_VERSION,
+        ).update({
+            PBRuleComparisonJob.status: "failed",
+            PBRuleComparisonJob.finished_at: datetime.utcnow(),
+            PBRuleComparisonJob.last_error: "This job uses an outdated rule engine. Request a new comparison.",
+        }, synchronize_session=False)
+        # Repeated process crashes must not create an endless restart loop.
+        session.query(PBRuleComparisonJob).filter(
+            PBRuleComparisonJob.status == "running",
+            PBRuleComparisonJob.started_at < stale_before,
+            PBRuleComparisonJob.attempts >= 3,
+        ).update({
+            PBRuleComparisonJob.status: "failed",
+            PBRuleComparisonJob.finished_at: datetime.utcnow(),
+            PBRuleComparisonJob.last_error: "This comparison is too expensive to compute safely: the worker stopped repeatedly.",
+        }, synchronize_session=False)
         session.query(PBRuleComparisonJob).filter(
             PBRuleComparisonJob.status == "running",
             PBRuleComparisonJob.started_at < stale_before,
@@ -99,7 +144,10 @@ def _claim_next_job(stale_after_seconds: int) -> int | None:
         )
         job = (
             session.query(PBRuleComparisonJob)
-            .filter(PBRuleComparisonJob.status == "pending")
+            .filter(
+                PBRuleComparisonJob.status == "pending",
+                PBRuleComparisonJob.engine_version == RULE_ENGINE_VERSION,
+            )
             .order_by(PBRuleComparisonJob.requested_at.asc())
             .with_for_update()
             .first()
@@ -115,12 +163,16 @@ def _claim_next_job(stale_after_seconds: int) -> int | None:
         return job.id
 
 
-def _process_job(job_id: int, timeout_seconds: int = 0) -> None:
+def _process_job(job_id: int, timeout_seconds: int = 900) -> None:
+    started_at = None
     try:
         # Read the immutable inputs, then release the database connection while
         # the CPU-heavy rule engine runs (potentially for many minutes).
         with get_session() as session:
             job = session.query(PBRuleComparisonJob).filter_by(id=job_id).one()
+            if job.status != "running" or job.engine_version != RULE_ENGINE_VERSION:
+                return
+            started_at = job.started_at
             pb_file = session.query(PBFile).filter_by(id=job.file_id).one_or_none()
             if (
                 pb_file is None
@@ -144,7 +196,9 @@ def _process_job(job_id: int, timeout_seconds: int = 0) -> None:
             raise RuntimeError(result.get("message") or "Comparison is unavailable.")
 
         with get_session() as session:
-            job = session.query(PBRuleComparisonJob).filter_by(id=job_id).one()
+            job = session.query(PBRuleComparisonJob).filter_by(id=job_id).with_for_update().one()
+            if job.status != "running" or job.started_at != started_at:
+                return  # A newer attempt owns this job now.
             pb_file = session.query(PBFile).filter_by(id=file_id).one_or_none()
             if (
                 pb_file is None
@@ -175,11 +229,19 @@ def _process_job(job_id: int, timeout_seconds: int = 0) -> None:
             job.finished_at = datetime.utcnow()
             job.last_error = None
             LOG.info("Completed job %s", job_id)
+    except WorkerShutdown:
+        with get_session() as session:
+            job = session.query(PBRuleComparisonJob).filter_by(id=job_id).with_for_update().one_or_none()
+            if job is not None and job.status == "running" and job.started_at == started_at:
+                job.status = "pending"
+                job.started_at = None
+                job.last_error = "Worker stopped; the comparison will resume."
+        raise
     except Exception as exc:
         LOG.exception("Rule-comparison job %s failed", job_id)
         with get_session() as session:
-            job = session.query(PBRuleComparisonJob).filter_by(id=job_id).one_or_none()
-            if job is not None:
+            job = session.query(PBRuleComparisonJob).filter_by(id=job_id).with_for_update().one_or_none()
+            if job is not None and job.status == "running" and job.started_at == started_at:
                 job.status = "failed"
                 job.finished_at = datetime.utcnow()
                 job.last_error = str(exc)[:4000]
@@ -191,13 +253,13 @@ def run(
     poll_seconds: float,
     stale_after_seconds: int,
     max_jobs_per_process: int = 0,
-    job_timeout_seconds: int = 0,
+    job_timeout_seconds: int = 900,
 ) -> None:
     ensure_runtime_schema()
     Base.metadata.create_all(engine)
     completed_jobs = 0
     while True:
-        job_id = _claim_next_job(stale_after_seconds)
+        job_id = _claim_next_job(max(stale_after_seconds, job_timeout_seconds + 60))
         if job_id is not None:
             _process_job(job_id, timeout_seconds=job_timeout_seconds)
             completed_jobs += 1
@@ -242,20 +304,24 @@ def main() -> None:
         "--job-timeout-seconds",
         type=int,
         default=int(os.environ.get("RULE_COMPARISON_JOB_TIMEOUT_SECONDS", "900")),
-        help="Fail and stop one computation after this many seconds; 0 disables.",
+        help="Fail and stop one computation after this many seconds (must be positive).",
     )
     args = parser.parse_args()
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    run(
-        once=args.once,
-        poll_seconds=max(0.25, args.poll_seconds),
-        stale_after_seconds=max(60, args.stale_after_seconds),
-        max_jobs_per_process=max(0, args.max_jobs_per_process),
-        job_timeout_seconds=max(0, args.job_timeout_seconds),
-    )
+    signal.signal(signal.SIGTERM, _shutdown_worker)
+    try:
+        run(
+            once=args.once,
+            poll_seconds=max(0.25, args.poll_seconds),
+            stale_after_seconds=max(60, args.stale_after_seconds),
+            max_jobs_per_process=max(0, args.max_jobs_per_process),
+            job_timeout_seconds=max(1, args.job_timeout_seconds),
+        )
+    except WorkerShutdown:
+        LOG.info("Worker stopped; active work was returned to the queue")
 
 
 if __name__ == "__main__":
