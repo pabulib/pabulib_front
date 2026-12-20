@@ -48,7 +48,7 @@
     <div class="blog-tags-bar">
       <a href="{{ url_for('main.blog_index') }}" class="blog-tag-chip {{ 'is-active' if not selected_tag else '' }}">All</a>
       {% for tag in tags %}
-      <a href="{{ url_for('main.blog_index', tag=tag) }}" class="blog-tag-chip {{ 'is-active' if selected_tag == tag else '' }}">{{ tag }}</a>
+      <a href="{{ url_for('main.blog_index', tag=tag) }}" class="blog-tag-chip {{ 'is-active' if selected_tag == tag else '' }}" data-blog-tag="{{ tag|lower }}">{{ tag }}</a>
       {% endfor %}
     </div>
   </div>
@@ -56,8 +56,15 @@
 
   <div class="blog-list">
     {% for post in posts %}
-    <a href="{{ url_for('main.blog_post', slug=post.slug) }}" class="blog-card">
+    <a href="{{ url_for('main.blog_post', slug=post.slug) }}" class="blog-card" data-blog-tag="{{ post.tags[0]|lower if post.tags else '' }}">
       <div class="blog-card-header">
+        {% if post.tags %}
+        <div class="blog-card-tags">
+          {% for tag in post.tags %}
+          <span class="blog-tag-chip" data-blog-tag="{{ tag|lower }}">{{ tag }}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
         <h2 class="blog-card-title">
           {{ post.title }}
         </h2>

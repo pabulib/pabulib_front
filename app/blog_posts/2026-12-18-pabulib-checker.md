@@ -9,15 +9,17 @@ summary: Twelve voters who each voted in two Warsaw districts, two projects fund
 
 Hello, my dear Pabulistas!
 
-In Warsaw's 2024 participatory budgeting (PB) data, we found twelve voters who had voted in two districts. In another edition, a project had 223 votes in the official results and 222 in the ballots. These are the kinds of discrepancies we built Pabulib Checker to catch.
+In Warsaw's 2024 participatory budgeting (PB), voters could choose projects in only one district. Yet in the data, we found twelve people who had voted in two. In another edition, a project had 223 votes in the official results and 222 in the ballots.
 
-Warsaw is one of my favourite cities to get data from. It has tens of thousands of voters every year and a very responsive PB team. Together we've investigated inconsistencies in the 2024, 2026 and 2027 editions. Sometimes it's a typo in a spreadsheet, sometimes a bug in the voting software, and sometimes the mistake is ours.
+Warsaw is one of my favourite cities to get data from: a PB budget of over €25 million, tens of thousands of voters and lots of projects to study. Its PB team is also very responsive, and together we've investigated inconsistencies in the 2024, 2026 and 2027 editions. Even with that much money involved, mistakes happen. Sometimes it's a typo in a spreadsheet, sometimes a bug in the voting software, and sometimes the mistake is ours.
+
+That's why we built Pabulib Checker to catch discrepancies like these before the data is used for research.
 
 ## At first, getting the data was enough
 
 In the early days of Pabulib, the hardest part was getting hold of voting data. We would write to cities, receive an Excel or CSV file (occasionally a PDF), and convert it into our [.pb format](/format). We copied the published results into the `PROJECTS` section.
 
-Then we started checking whether the ballots matched the published vote totals and whether the winning projects fit into the budget.
+At first, we didn't check whether those results agreed with the individual ballots. We now know from experience that almost every dataset we receive contains inconsistencies.
 
 By July 2023 we had written scripts to run a few basic checks on the files we were collecting.
 
