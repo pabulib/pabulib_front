@@ -1,27 +1,19 @@
 ---
-title: How Warsaw votes – what 190,916 ballots tell us
+title: How Warsaw votes: what the ballots tell us
 slug: warsaw-voting-data
 author: Ignacy Janiszewski
 date: 2026-12-18
 tags: insights
-summary: Why do 86% of Warsaw's 2026 citywide voters use all five choices, while most voters in Wieliczka select just one or two? Let's look at ballot lengths, participation and winning projects.
+summary: Most Warsaw voters use every available choice. Using the latest 2027 ballots, we look at voting limits, falling participation and how many people backed a winning project.
 ---
 
-In Warsaw's 2026 participatory budget, **53,189 out of 61,668 citywide voters picked exactly five projects**. Five was the maximum. In Wieliczka, where voters could pick as many projects as they wanted, more than half of them selected just one.
+In Warsaw's 2025 participatory budget, seven in ten citywide voters used all ten available choices. The city then cut the limit to five. In the latest edition, for 2027, **four in five citywide voters used all five**. How much can we learn about voters' preferences from ballots shaped by these limits?
 
-We've been collecting individual, anonymous ballots at Pabulib for years, so we can actually look at how people fill them in. Warsaw is particularly interesting because it recently changed its rules. We have data from before the reform, from the first edition under the new rules, and from the next one.
+We've been collecting individual, anonymous ballots at Pabulib for years, so we can actually look at how people fill them in. Warsaw is particularly interesting because we have data from before the reform, from the first edition under the new rules, and from the next one.
 
-This is the first of two posts. We'll use the data to look at voting behaviour here. In the [second post](/blog/same-ballots-different-winners), we'll count some of these same elections using different rules and see which projects would have won.
+Warsaw names its participatory budget (PB) after the year in which the winning projects are to be funded. The latest completed edition is **2027**, voted on in June 2026. We'll use that edition for the current picture and earlier ones to see what changed.
 
-## More money, fewer people
-
-Warsaw names its participatory budget (PB) after the year in which the winning projects are to be funded. The 2026 edition, for example, was voted on in June 2025.
-
-Between the 2021 and 2027 editions, the available PB budget grew from PLN 83.1 million to PLN 137.9 million. Over the same period, the number of distinct original voter IDs in our datasets fell from 108,376 to 54,923. That's almost half.
-
-![Two line charts of Warsaw's available participatory budget and distinct voter IDs by edition from 2020 to 2027. The budget rises from PLN 83 million to 138 million while participation falls to about 55,000.](/static/images/blog/warsaw-pb-participation-budget.png)
-
-In 2026 the city introduced a third tier of funding for local projects. There used to be 19 separate competitions (one citywide and 18 district ballots). There are now 75 in Pabulib, including 56 local areas. The idea is to reserve more of the money for projects closer to people's neighbourhoods. The [city's description of the reform](https://warszawa19115.pl/pl/-/bud%C5%BCet-obywatelski-na-2026-r.) explains the new tiers and how residents can vote.
+This is the first of two posts. We'll use the data to look at voting behaviour here. In the second post, we'll count some of these same elections using different rules and see which projects would have won.
 
 ## Four ways to fill in a PB ballot
 
@@ -30,40 +22,41 @@ Imagine there are three projects to choose from – a park, a library and a play
 | Voting format | Your ballot | Example from Pabulib |
 | --- | --- | --- |
 | Single choice (`choose-1`) | Park only | [Wrocław 2022](/preview/Poland_Wroclaw_2022.pb) |
-| Approval (`approval`) | ✓ Park, ✓ Library | [Warsaw 2026](/preview/Poland_Warszawa_2026.pb) |
+| Approval (`approval`) | ✓ Park, ✓ Library | [Warsaw 2027](/preview/Poland_Warszawa_2027.pb) |
 | Ranking (`ordinal`) | 1. Park, 2. Library, 3. Playground | [Kraków 2024](/preview/Poland_Krakow_2024.pb) |
 | Points (`cumulative`) | Park 6, Library 3, Playground 1 | [Częstochowa 2025](/preview/Poland_Czestochowa_2025.pb) |
 
 Kraków awarded 3, 2 and 1 points to the projects ranked first, second and third. In Częstochowa, voters could divide their ten points themselves. Both formats let you express how much priority to give to different projects.
 
-Pabulib calls this the `vote_type`. The city also needs a `rule` to decide which projects to fund once the ballots are in. For example, Kraków combined ordinal ballots with the greedy rule, using the projects' total points. We'll look at how those allocation rules work in [part two](/blog/same-ballots-different-winners).
+## Most voters use every available choice
 
-## Give people five choices and they'll usually use five
+Warsaw uses **approval voting**: put a tick next to each project you support and each receives one vote. A resident could previously tick as many as ten citywide projects and fifteen district projects. In the 2026 edition, the city introduced a third tier for local projects and set a cap of five choices at each tier. The idea is to reserve more of the money for projects closer to people's neighbourhoods. The [city's description of the reform](https://warszawa19115.pl/-/bud%C5%BCet-obywatelski-na-2026-r.) explains these changes.
 
-Approval voting is what Warsaw uses. Put a tick next to each project you support and each receives one vote. A resident could previously tick as many as ten citywide projects and fifteen district projects. Since the reform, the cap is five at each of the three tiers.
+Here is what happened on the citywide ballot:
 
-Here are the distributions for Warsaw and two cities with quite different ballot designs.
+![Three histograms of Warsaw citywide ballot lengths, using the same scales. The peak moves from ten choices in 2025 (69.7%) to five in 2026 (86.3%) and remains at five in 2027 (80.6%).](/static/images/blog/warsaw-pb-ballot-lengths.png)
 
-![Four histograms of approval ballot length. Warsaw 2025 peaks at 10 choices (69.7%), Warsaw 2026 at five (86.3%), Wieliczka at one (50.5%), and Świecie at three (93.3%).](/static/images/blog/warsaw-pb-ballot-lengths.png)
+The peak follows the maximum, but the limit does not explain everything. Between 2026 and 2027, the cap stayed at five while the share using it fell by 5.7 percentage points. The average ballot also became a little shorter, from 4.66 to 4.51 projects. Participants and project lists change from one edition to the next, too.
 
-| Election | Ballots | Voting limit | Most common choice | Mean length |
-| --- | ---: | --- | ---: | ---: |
-| [Warsaw citywide 2025](/preview/Poland_Warszawa_2025.pb) | 67,615 | Max. 10 | 10 (69.7%) | 8.55 |
-| [Warsaw citywide 2026](/preview/Poland_Warszawa_2026.pb) | 61,668 | Max. 5 | 5 (86.3%) | 4.66 |
-| [Warsaw citywide 2027](/preview/Poland_Warszawa_2027.pb) | 44,561 | Max. 5 | 5 (80.6%) | 4.51 |
-| [Wieliczka Green Budget 2023](/preview/Poland_Wieliczka_2023_Green_Budget.pb) | 6,586 | No max. | 1 (50.5%) | 2.54 |
-| [Assen 2024](/preview/Netherlands_Assen_2024.pb) | 84 | Min. 2 | 2 (39.3%) | 3.39 |
-| [Świecie 2024](/preview/Poland_Swiecie_2024_.pb) | 2,553 | Min. 3 | 3 (93.3%) | 3.12 |
+Before the reform, the average citywide ballot in 2025 contained 8.55 projects.
 
-In Wieliczka, 4,784 people (72.6%) selected either one or two projects. At the other extreme, **eight people approved all 64 projects**. If the interface lets you, apparently someone will!
+## What happens with a minimum, or no cap?
 
-Świecie's results are especially interesting. After the experience in Wieliczka, the town introduced a minimum of three approvals. In our file, 2,382 of the 2,553 ballots have exactly three choices. (There are also two recorded one-choice ballots, which we include in these statistics.) You can read about the policy in the [Świecie election report](https://equalshares.net/elections/swiecie-2024/).
+Other cities give us useful comparisons. Put the distributions side by side and the contrast is clear: Warsaw peaks at its maximum of five, Wieliczka at one despite having no cap, and Assen and Świecie at their respective minimums of two and three.
 
-There's another nice comparison within Assen itself. In its [2025 edition](/preview/Netherlands_Assen_2025.pb), the minimum was reduced from two choices to one. The most common ballot length was then one (38.6% of 332 ballots). It's a small youth PB and the two editions had different project lists. Still, worth having a look.
+![Four histograms on matching scales compare approval ballot lengths: Warsaw 2027 with a maximum of five peaks at five (80.6%); Wieliczka 2023 with no cap peaks at one (50.5%); Assen 2024 with a minimum of two peaks at two (39.3%); Świecie 2024 with a minimum of three peaks at three (93.3%). Ballots selecting ten or more projects are grouped in the final bin.](/static/images/blog/pb-ballot-lengths-min-max.png)
 
-The peaks at voting limits suggest that the instructions on the ballot matter. They could affect how people interpret their choices, how much effort they put into picking projects or how strategically they vote. Different years and cities also have different participants and project lists, so these distributions alone cannot tell us how a particular person would vote under a different limit.
+In [Wieliczka's 2023 Green Budget](/preview/Poland_Wieliczka_2023_Green_Budget.pb), voters could approve any number of the 64 projects. Altogether, 4,784 people (72.6%) selected just one or two. At the other extreme, **eight people approved all 64 projects**. If the interface lets you, apparently someone will!
 
-And sometimes you simply have very little to choose from. In Warsaw's [Sielce local area](/preview/Poland_Warszawa_2026_Sielce.pb) in 2026, the only project on the ballot was a proposal to support lilacs and plant 30 magnolias. It cost PLN 171,000 and all 259 ballots approved it. That was enough to clear the local 30-vote threshold and secure funding.
+After the experience in Wieliczka, Świecie introduced a minimum of three approvals for its [2024 edition](/preview/Poland_Swiecie_2024_.pb). You can read about the policy in the [Świecie election report](https://equalshares.net/elections/swiecie-2024/). Our file also contains two recorded one-choice ballots, which we include in these statistics.
+
+The three-choice peak persists in the newer files: 2,623 of 2,673 ballots (98.1%) in [2025](/preview/Poland_Swiecie_2025_.pb), and 3,026 of 3,242 (93.3%) in [2026](/preview/Poland_Swiecie_2026_.pb). It was not just a feature of the first edition under the new rules.
+
+Assen offers a smaller comparison within one city. Between its [2024](/preview/Netherlands_Assen_2024.pb) and [2025](/preview/Netherlands_Assen_2025.pb) editions, the minimum fell from two choices to one, and the most common ballot length followed. In 2025, 38.6% of the 332 ballots selected just one project. Yet the **average length increased**, from 3.39 to 3.62. These were small youth PB elections with 84 and 332 ballots and different project lists, so neither the peak nor the average alone tells the whole story.
+
+The peaks at voting limits suggest that ballot instructions matter. They could affect how people interpret their choices, how much effort they put into picking projects or how strategically they vote. These distributions alone cannot tell us how a particular person would vote under a different limit.
+
+Sometimes the project list itself leaves little room for choice. In Warsaw's [Sielce local area in 2026](/preview/Poland_Warszawa_2026_Sielce.pb), the only proposal was to support lilacs and plant 30 magnolias. It cost PLN 171,000 and all 259 ballots approved it. That was enough to clear the local 30-vote threshold and secure funding. In [2027](/preview/Poland_Warszawa_2027_Sielce.pb), Sielce had eight projects to choose from.
 
 ## What about diluting your vote?
 
@@ -73,17 +66,31 @@ With approval voting, the playground gets one approval in both cases. Adding fou
 
 Some cities let voters distribute a fixed number of points. This is called **cumulative voting**. Here, giving points to another project directly reduces how many points you have left to give to your favourite.
 
-Take the 2025 citywide PB in [Częstochowa](/preview/Poland_Czestochowa_2025.pb). Voters had ten points to distribute among 44 projects.
+Take the 2025 citywide PB in [Częstochowa](/preview/Poland_Czestochowa_2025.pb). Voters had up to ten points to distribute among 44 projects; [using fewer than ten was allowed](https://czestochowa.budzet-obywatelski.eu/gminy/czestochowa/download/12/Uchwa%C5%82a%20Nr%20217.XX.2025_Obwieszczenie%20Nr%202.2025-tekst%20jednolity.pdf#page=15). Of the 30,375 ballots, 25,662 (84.5%) backed just one project. Most of those, 25,425, gave it all ten points. The remaining **237 single-project ballots gave only one to nine points**, leaving part of their voting power unused.
 
-- 25,662 of 30,375 ballots (84.5%) gave points to only one project.
-- 25,425 ballots gave all ten points to a single project.
-- 26 ballots distributed their points across ten different projects.
+Across all ballots, **258 voters (0.85%) did not use their full ten points**: those 237 single-project voters and another 21 who split a smaller total across several projects. Twenty-five voters selected one project and gave it just **one point**. That's voting with the volume turned down to one when it could go to ten: the project gets only a tenth of the score that voter could have given it. The unused nine points do not earn interest! The ballots do not tell us whether this was intentional or a misunderstanding.
 
-In [Katowice 2024](/preview/Poland_Katowice_2024.pb), with three points available on the citywide ballot, 66.2% of the 33,695 ballots selected just one project. So even when there's a way to express how strongly you like multiple projects, many voters choose to concentrate their support.
+At the other extreme, 26 ballots spread their points across ten different projects.
 
-## How counting ballots can be misleading
+In the newer [Katowice 2026](/preview/Poland_Katowice_2026.pb) citywide file, with three points available, 20,705 of 31,582 ballots (65.6%) selected just one project. So even when there's a way to express how strongly you like multiple projects, many voters choose to concentrate their support.
 
-The Warsaw reform gives us a good lesson in interpreting PB statistics. A person can currently vote at the citywide, district and local levels. We store these competitions in separate `.pb` files. One person may therefore produce three ballot records and up to 15 individual project approvals.
+Pabulib records the ballot format as the `vote_type`. The city also needs a `rule` to decide which projects to fund once the ballots are in. For example, Kraków combined ordinal ballots with the greedy rule, using the projects' total points. We'll look at those allocation rules in the second post.
+
+## More money, fewer people
+
+So far we've looked at the choices on individual ballots. What happens when we count the people taking part?
+
+Between the 2021 and 2027 editions, the available PB budget grew from PLN 83.1 million to PLN 137.9 million. Over the same period, the number of distinct original voter IDs in our datasets fell from 108,376 to 54,923. That's almost half.
+
+![Two line charts of Warsaw's available participatory budget and distinct voter IDs by edition from 2020 to 2027. The budget rises from PLN 83 million to 138 million while participation falls to about 55,000.](/static/images/blog/warsaw-pb-participation-budget.png)
+
+The latest change is particularly striking: from 2026 to 2027, the available budget rose by **14.0%**, while recorded participation fell by **24.3%**. These figures describe the trend; the ballots do not tell us why participation fell. Our participant counts include people with a recorded project choice and differ slightly from the city's published turnout totals, as explained below.
+
+## One voter, several ballot records
+
+The reform also changed what a ballot count means. There used to be 19 separate competitions: one citywide and 18 district ballots. The 2026 and 2027 editions each have 75 files in Pabulib, including 56 local areas.
+
+A person can now vote at up to three levels, producing three ballot records and up to 15 individual project approvals. The local tier is not available in Rembertów or Wesoła, and voters can choose to skip a level.
 
 | Warsaw edition | Distinct voters | Ballot records | Project approvals |
 | --- | ---: | ---: | ---: |
@@ -93,46 +100,50 @@ The Warsaw reform gives us a good lesson in interpreting PB statistics. A person
 
 ![Two bar charts comparing distinct voter IDs, ballot records and individual project approvals from 2025 to 2027. Ballot records rise in 2026 while approvals drop.](/static/images/blog/warsaw-pb-voters-ballots-approvals.png)
 
-Between 2025 and 2026, the total number of ballot records went **up 34.5%**, while the number of people went down 3.3% and the total number of individual project approvals went down 38.2%. In the same period the mean number of projects approved per person fell from 18.24 to 11.65. This makes sense given the reduction in the maximum number of choices across all tiers from 25 to 15.
+Between 2025 and 2026, ballot records went **up 34.5%**, while the number of people went down 3.3% and individual project approvals went down 38.2%. The mean number of projects approved per person fell from 18.24 to 11.65, following the reduction in the maximum across all tiers from 25 to 15.
 
-Of the 72,524 participants we see in the 2026 files, 54,238 (74.8%) voted at all three levels, 9,916 at two levels and 8,370 at just one. Nearly half of all participants (35,839) marked 15 projects across the three ballots.
+In 2027, 38,815 participants (70.7%) voted at all three levels, 8,168 at two and 7,940 at just one. **23,877 people (43.5%) marked 15 projects** across the three ballots. Conversely, 10,362 participants made choices at the district or local level without selecting any citywide project. This is why there are fewer citywide ballots (44,561) than participants overall (54,923).
 
-A few more statistics, counting each voter ID once in this edition:
+Counting each voter ID once, 62.7% of the 2027 participants were recorded as women and 59.4% were aged 30–49. There were 405 paper voters (0.74%); counting their separate level-specific ballots instead would give 781 records.
 
-- 46,156 were recorded as women (63.6%) and 26,368 as men (36.4%).
-- About 60% were aged 30–49.
-- Only 416 voted on paper (0.57%). Count the individual level-specific ballots and you get 852 paper records.
+The full demographic counts for 2027 are 34,462 participants recorded as women and 20,461 as men (37.3%). There were 32,605 participants aged 30–49.
 
 ## How many voters got at least one project?
 
-Warsaw's 2026 PB had 1,373 projects on the ballots and selected 551. The chance of a project winning and the chance of a voter getting something they wanted depend quite a bit on the tier.
+Warsaw's **2027** PB had 1,185 projects on the ballots and selected 582. The chance of a project winning and the share of voters who backed a winner depend on the tier.
 
 | Level | Projects funded | Approvals of winning projects | Ballots with ≥1 winner |
 | --- | ---: | ---: | ---: |
-| Citywide | 17 / 83 (20.5%) | 49.4% | 91.3% |
-| District | 156 / 424 (36.8%) | 60.5% | 94.8% |
-| Local | 378 / 866 (43.6%) | 55.5% | 89.8% |
+| Citywide | 24 / 74 (32.4%) | 64.3% | 94.5% |
+| District | 173 / 430 (40.2%) | 62.8% | 92.0% |
+| Local | 385 / 681 (56.5%) | 67.1% | 94.3% |
 
-![A three-panel horizontal bar chart comparing the share of projects funded, approvals given to winning projects, and ballots with at least one approved winner at Warsaw's citywide, district and local levels.](/static/images/blog/warsaw-pb-outcome-by-level.png)
+![Three panels comparing Warsaw 2027 outcomes at citywide, district and local levels: projects funded (32.4%, 40.2%, 56.5%), approvals of winners (64.3%, 62.8%, 67.1%), and ballots with at least one winner (94.5%, 92.0%, 94.3%).](/static/images/blog/warsaw-pb-outcome-by-level.png)
 
-Almost 51% of all citywide approvals went to projects that lost. Yet 91.3% of citywide voters selected at least one eventual winner. Both figures can be true because most voters had ticked five projects.
+About 35.7% of all citywide approvals went to projects that lost. Yet 94.5% of citywide voters selected at least one eventual winner. Both figures can be true because most voters had ticked five projects.
 
-What happened to the remaining 5,360 citywide ballots? We can break them down by how many projects they approved.
+Compared with 2026, the share of ballots with at least one winner rose at the citywide level (91.3% to 94.5%) and locally (89.8% to 94.3%), but fell at the district level (94.8% to 92.0%). More winners overall did not mean improvement on every measure or at every tier.
 
-![Bar chart showing the share of Warsaw 2026 citywide ballots with no approved winner. The share falls from 55.0% among one-choice ballots to 5.4% among five-choice ballots.](/static/images/blog/warsaw-pb-zero-winners-by-length.png)
+What happened to the remaining 2,430 citywide ballots? We can break them down by how many projects they approved.
 
-1,348 of the 2,450 voters who approved one project saw it lose. Among the 53,189 voters who approved five projects, 2,853 saw all five lose. In total, across all three tiers, **3,493 people (4.8%)** had none of the projects they approved selected in the 2026 edition.
+![Share of Warsaw 2027 citywide ballots with no approved winner, by ballot length: one choice 52.4%, two 20.2%, three 8.8%, four 3.9%, and five 1.3%.](/static/images/blog/warsaw-pb-zero-winners-by-length.png)
 
-Of course, voters with more approvals may also favour more popular projects. The difference in the chart is an association, and there is no guarantee that ticking an extra project would have changed any particular ballot's outcome.
+1,357 of the 2,590 voters who approved one project saw it lose. Among the 35,901 voters who approved five projects, 473 saw all five lose. Across all three tiers together, **1,801 people (3.3%)** had none of their approved projects selected, down from 3,493 (4.8%) in 2026.
 
-Which brings us to the next question. Given the same ballots, could another way of allocating the money give some of those 3,493 people a winning project? Let's find out in [part two](/blog/same-ballots-different-winners).
+Voters with more approvals may also favour more popular projects. The difference in the chart is an association: there is no guarantee that ticking an extra project would have changed any particular ballot's outcome. And these comparisons count winning choices, without measuring how much each voter valued them.
+
+Which brings us to the next question. Given the same ballots, could another way of allocating the money give more people a winning project? We'll explore that in the second post.
+
+Have you noticed a strange pattern in your city's ballots? [Find its data in Pabulib](/) or [get in touch](mailto:pabulib@uj.edu.pl).
 
 ## About the data
 
-All charts and tables are our own calculations from [Pabulib's public .pb files](https://github.com/pabulib/pabulib_files/tree/433d5522e8c20f554695f7b18e8567405fcac4b5/pb_files). The Warsaw series uses editions 2020–2027 and includes every available citywide, district and local file for each edition. We count ballots at each voting level, distinct project choices on those ballots and distinct original anonymized card IDs across the files of the **same Warsaw edition**. In the 2024 files we map the special IDs assigned to split district ballots back to their original card IDs when counting participants. For 2027 we exclude the 60 synthetic rows representing repeated local indications from the number of participants, ballots and distinct approvals. The public files preserve all 602,096 indications from the official tally. Our behaviour statistics count 602,036 distinct approvals. People with no recorded project selections need not appear in these files. We count projects with `selected=1` as winners. Figures are rounded. The city reports participation of over 73,000 people in 2026, while our count is 72,524 distinct card IDs with a recorded choice.
+All charts and tables are our own calculations from [Pabulib's public .pb files](https://github.com/pabulib/pabulib_files/tree/433d5522e8c20f554695f7b18e8567405fcac4b5/pb_files). The Warsaw series uses editions 2020–2027 and includes every available citywide, district and local file for each edition. The other municipalities are separate examples from the editions indicated, including the historical 2023 Green Budget in Wieliczka.
 
-The city's [2026 information page](https://warszawa19115.pl/pl/-/bud%C5%BCet-obywatelski-na-2026-r.) lists 338 local winners, which would add up to 511 across the three tiers. In the actual files we count 378 local winners, consistent with the total of 551 and the [city's July 2025 press material](https://www.fakt.pl/wydarzenia/polska/warszawa/jak-zaglosowalismy-w-budzecie-obywatelskim/sjyczyn).
+We count ballots at each voting level, distinct project choices on those ballots and distinct original anonymized card IDs across files of the **same Warsaw edition**. These are not matched individuals across years. In the 2024 files we map the special IDs assigned to split district ballots back to their original card IDs when counting participants. For 2027 we exclude the 60 synthetic rows representing repeated local indications from participants, ballots and distinct approvals. The public files preserve all 602,096 indications from the official tally; our behaviour statistics count 602,036 distinct approvals. The 2026 total likewise counts repeated choices on a ballot only once. We count projects with `selected=1` as winners. Figures are rounded.
 
-This post revisits my [2026 Warsaw report on Medium](https://ijaniszewski.medium.com/bud%C5%BCet-obywatelski-w-liczbach-warszawa-2026-860e55db3c4c) and its [analysis notebook](https://github.com/pabulib/pabulib_process_data/blob/73631c1e0d3cf2e7e331c6a9880cc71c75a92200/src/analytics/wwa_2026_statistics.ipynb), using the newer file snapshot and including the 2027 edition. Earlier citywide reports are available for [2023](https://ijaniszewski.com/pabulib/2023_warszawa_summary) and [2025](https://ijaniszewski.com/pabulib/2025_warszawa_summary).
+People with no recorded project selections need not appear in these files. The [city's 2027 information page](https://warszawa19115.pl/-/bud%C5%BCet-obywatelski-na-2027-r.) reports 55,366 participants, while we find 54,923 distinct card IDs with a recorded choice. The same page lists 172 district winners, but the files contain 173; with 24 citywide and 385 local winners, the files match the city's overall total of 582. For 2026, the city reports over 73,000 participants, compared with our 72,524 recorded IDs.
 
-Have you noticed a strange pattern in your city's ballots? [Find its data in Pabulib](/) or [get in touch](mailto:pabulib@uj.edu.pl).
+The city's [2026 information page](https://warszawa19115.pl/-/bud%C5%BCet-obywatelski-na-2026-r.) lists 338 local winners, which would add up to 511 across the three tiers. In the actual files we count 378 local winners, consistent with the total of 551 and the [city's July 2025 press material](https://www.fakt.pl/wydarzenia/polska/warszawa/jak-zaglosowalismy-w-budzecie-obywatelskim/sjyczyn).
+
+This post revisits my [2026 Warsaw report on Medium](https://ijaniszewski.medium.com/bud%C5%BCet-obywatelski-w-liczbach-warszawa-2026-860e55db3c4c) and its [analysis notebook](https://github.com/pabulib/pabulib_process_data/blob/73631c1e0d3cf2e7e331c6a9880cc71c75a92200/src/analytics/wwa_2026_statistics.ipynb), using the newer file snapshot and making the 2027 edition the main point of reference. Earlier citywide reports are available for [2023](https://ijaniszewski.com/pabulib/2023_warszawa_summary) and [2025](https://ijaniszewski.com/pabulib/2025_warszawa_summary).

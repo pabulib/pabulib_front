@@ -1,0 +1,892 @@
+{
+  "warsaw": {
+    "2020": {
+      "files": 19,
+      "voters": 105534,
+      "ballots": 191662,
+      "approvals": 1568844,
+      "budget": 83111363.0,
+      "synthetic_rows_excluded": 0,
+      "levels_per_person": {
+        "1": 19406,
+        "2": 86128
+      },
+      "all_15_choices": 4242,
+      "sex": {
+        "M": 42138,
+        "F": 63395,
+        "": 1
+      },
+      "aged_30_49": 62397,
+      "paper_voters": 1280,
+      "zero_winner_voters": 8828,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 24933409.0,
+          "projects": 101,
+          "winners": 29,
+          "project_approvals": 628486,
+          "ballots": 86721,
+          "approvals": 628486,
+          "winning_approvals": 412639,
+          "represented": 82310,
+          "paper_ballots": 903
+        },
+        "District": {
+          "files": 18,
+          "budget": 58177954.0,
+          "projects": 1324,
+          "winners": 385,
+          "project_approvals": 940358,
+          "ballots": 104941,
+          "approvals": 940358,
+          "winning_approvals": 476060,
+          "represented": 91025,
+          "paper_ballots": 1239
+        }
+      },
+      "citywide": {
+        "ballots": 86721,
+        "projects": 101,
+        "min_length": "1",
+        "max_length": "10",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 8312,
+          "2": 4325,
+          "3": 4566,
+          "4": 4798,
+          "5": 4799,
+          "6": 4551,
+          "7": 4453,
+          "8": 4332,
+          "9": 4344,
+          "10": 42241
+        },
+        "mean_length": 7.2472180901973,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 3125,
+          "2": 583,
+          "3": 383,
+          "4": 119,
+          "5": 71,
+          "6": 28,
+          "7": 23,
+          "8": 22,
+          "9": 9,
+          "10": 48
+        }
+      }
+    },
+    "2021": {
+      "files": 19,
+      "voters": 108376,
+      "ballots": 203631,
+      "approvals": 1894722,
+      "budget": 83111363.0,
+      "synthetic_rows_excluded": 0,
+      "levels_per_person": {
+        "1": 13121,
+        "2": 95255
+      },
+      "all_15_choices": 3535,
+      "sex": {
+        "F": 67443,
+        "M": 40933
+      },
+      "aged_30_49": 65457,
+      "paper_voters": 417,
+      "zero_winner_voters": 7868,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 24933409.0,
+          "projects": 106,
+          "winners": 18,
+          "project_approvals": 793661,
+          "ballots": 95899,
+          "approvals": 793661,
+          "winning_approvals": 388548,
+          "represented": 90211,
+          "paper_ballots": 267
+        },
+        "District": {
+          "files": 18,
+          "budget": 58177954.0,
+          "projects": 1397,
+          "winners": 341,
+          "project_approvals": 1101061,
+          "ballots": 107732,
+          "approvals": 1101061,
+          "winning_approvals": 487327,
+          "represented": 93455,
+          "paper_ballots": 414
+        }
+      },
+      "citywide": {
+        "ballots": 95899,
+        "projects": 106,
+        "min_length": "1",
+        "max_length": "10",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 7019,
+          "2": 2729,
+          "3": 2802,
+          "4": 2870,
+          "5": 2878,
+          "6": 2812,
+          "7": 2891,
+          "8": 3047,
+          "9": 3087,
+          "10": 65764
+        },
+        "mean_length": 8.276009134610371,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 3452,
+          "2": 797,
+          "3": 467,
+          "4": 228,
+          "5": 134,
+          "6": 78,
+          "7": 51,
+          "8": 33,
+          "9": 40,
+          "10": 408
+        }
+      }
+    },
+    "2022": {
+      "files": 19,
+      "voters": 92297,
+      "ballots": 172804,
+      "approvals": 1541945,
+      "budget": 93575094.0,
+      "synthetic_rows_excluded": 0,
+      "levels_per_person": {
+        "1": 11790,
+        "2": 80507
+      },
+      "all_15_choices": 2677,
+      "sex": {
+        "M": 37031,
+        "F": 55266
+      },
+      "aged_30_49": 55012,
+      "paper_voters": 469,
+      "zero_winner_voters": 8052,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 28072528.0,
+          "projects": 129,
+          "winners": 17,
+          "project_approvals": 645355,
+          "ballots": 81234,
+          "approvals": 645355,
+          "winning_approvals": 254910,
+          "represented": 70227,
+          "paper_ballots": 378
+        },
+        "District": {
+          "files": 18,
+          "budget": 65502566.0,
+          "projects": 1300,
+          "winners": 332,
+          "project_approvals": 896591,
+          "ballots": 91570,
+          "approvals": 896590,
+          "winning_approvals": 405410,
+          "represented": 79901,
+          "paper_ballots": 467
+        }
+      },
+      "citywide": {
+        "ballots": 81234,
+        "projects": 129,
+        "min_length": "1",
+        "max_length": "10",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 7958,
+          "2": 2734,
+          "3": 2729,
+          "4": 2574,
+          "5": 2553,
+          "6": 2524,
+          "7": 2637,
+          "8": 2671,
+          "9": 2830,
+          "10": 52024
+        },
+        "mean_length": 7.94439520397863,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 5849,
+          "2": 1248,
+          "3": 743,
+          "4": 522,
+          "5": 381,
+          "6": 290,
+          "7": 209,
+          "8": 152,
+          "9": 114,
+          "10": 1499
+        }
+      }
+    },
+    "2023": {
+      "files": 19,
+      "voters": 87942,
+      "ballots": 166042,
+      "approvals": 1528686,
+      "budget": 101130815.0,
+      "synthetic_rows_excluded": 0,
+      "levels_per_person": {
+        "1": 9842,
+        "2": 78100
+      },
+      "all_15_choices": 2542,
+      "sex": {
+        "M": 33400,
+        "F": 54542
+      },
+      "aged_30_49": 52841,
+      "paper_voters": 572,
+      "zero_winner_voters": 6508,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 30339246.0,
+          "projects": 138,
+          "winners": 22,
+          "project_approvals": 648967,
+          "ballots": 78904,
+          "approvals": 648967,
+          "winning_approvals": 290845,
+          "represented": 72658,
+          "paper_ballots": 450
+        },
+        "District": {
+          "files": 18,
+          "budget": 70791569.0,
+          "projects": 1189,
+          "winners": 304,
+          "project_approvals": 879719,
+          "ballots": 87138,
+          "approvals": 879719,
+          "winning_approvals": 379578,
+          "represented": 76149,
+          "paper_ballots": 410
+        }
+      },
+      "citywide": {
+        "ballots": 78904,
+        "projects": 138,
+        "min_length": "1",
+        "max_length": "10",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 5692,
+          "2": 2674,
+          "3": 2450,
+          "4": 2315,
+          "5": 2322,
+          "6": 2277,
+          "7": 2558,
+          "8": 2625,
+          "9": 2771,
+          "10": 53220
+        },
+        "mean_length": 8.224766805231674,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 3225,
+          "2": 886,
+          "3": 500,
+          "4": 336,
+          "5": 214,
+          "6": 140,
+          "7": 123,
+          "8": 105,
+          "9": 46,
+          "10": 671
+        }
+      }
+    },
+    "2024": {
+      "files": 19,
+      "voters": 84113,
+      "ballots": 157382,
+      "approvals": 1512717,
+      "budget": 101427129.0,
+      "synthetic_rows_excluded": 0,
+      "levels_per_person": {
+        "1": 10856,
+        "2": 73257
+      },
+      "all_15_choices": 2779,
+      "sex": {
+        "F": 52662,
+        "M": 31451
+      },
+      "aged_30_49": 51136,
+      "paper_voters": 0,
+      "zero_winner_voters": 6646,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 30428140.0,
+          "projects": 118,
+          "winners": 13,
+          "project_approvals": 652080,
+          "ballots": 75255,
+          "approvals": 652080,
+          "winning_approvals": 248943,
+          "represented": 67083,
+          "paper_ballots": 0
+        },
+        "District": {
+          "files": 18,
+          "budget": 70998989.0,
+          "projects": 1065,
+          "winners": 312,
+          "project_approvals": 860637,
+          "ballots": 82127,
+          "approvals": 860637,
+          "winning_approvals": 412574,
+          "represented": 73902,
+          "paper_ballots": 0
+        }
+      },
+      "citywide": {
+        "ballots": 75255,
+        "projects": 118,
+        "min_length": null,
+        "max_length": "10",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 3584,
+          "2": 1910,
+          "3": 1635,
+          "4": 1712,
+          "5": 1895,
+          "6": 2083,
+          "7": 2112,
+          "8": 2266,
+          "9": 2542,
+          "10": 55516
+        },
+        "mean_length": 8.664939206697229,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 2866,
+          "2": 1220,
+          "3": 613,
+          "4": 460,
+          "5": 384,
+          "6": 292,
+          "7": 209,
+          "8": 177,
+          "9": 128,
+          "10": 1823
+        }
+      }
+    },
+    "2025": {
+      "files": 19,
+      "voters": 75021,
+      "ballots": 141919,
+      "approvals": 1368014,
+      "budget": 105782530.0,
+      "synthetic_rows_excluded": 0,
+      "levels_per_person": {
+        "1": 8123,
+        "2": 66898
+      },
+      "all_15_choices": 2312,
+      "sex": {
+        "F": 47458,
+        "M": 27563
+      },
+      "aged_30_49": 46246,
+      "paper_voters": 430,
+      "zero_winner_voters": 4716,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 31734758.0,
+          "projects": 86,
+          "winners": 20,
+          "project_approvals": 577862,
+          "ballots": 67615,
+          "approvals": 577862,
+          "winning_approvals": 270002,
+          "represented": 64941,
+          "paper_ballots": 327
+        },
+        "District": {
+          "files": 18,
+          "budget": 74047772.0,
+          "projects": 1097,
+          "winners": 273,
+          "project_approvals": 790152,
+          "ballots": 74304,
+          "approvals": 790152,
+          "winning_approvals": 327909,
+          "represented": 65970,
+          "paper_ballots": 427
+        }
+      },
+      "citywide": {
+        "ballots": 67615,
+        "projects": 86,
+        "min_length": null,
+        "max_length": "10",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 2674,
+          "2": 1592,
+          "3": 1864,
+          "4": 2111,
+          "5": 2307,
+          "6": 2333,
+          "7": 2449,
+          "8": 2424,
+          "9": 2710,
+          "10": 47151
+        },
+        "mean_length": 8.546358056644236,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 1320,
+          "2": 479,
+          "3": 303,
+          "4": 192,
+          "5": 113,
+          "6": 61,
+          "7": 33,
+          "8": 28,
+          "9": 20,
+          "10": 125
+        }
+      }
+    },
+    "2026": {
+      "files": 75,
+      "voters": 72524,
+      "ballots": 190916,
+      "approvals": 844998,
+      "budget": 120934082.0,
+      "synthetic_rows_excluded": 0,
+      "levels_per_person": {
+        "1": 8370,
+        "2": 9916,
+        "3": 54238
+      },
+      "all_15_choices": 35839,
+      "sex": {
+        "M": 26368,
+        "F": 46156
+      },
+      "aged_30_49": 43515,
+      "paper_voters": 416,
+      "zero_winner_voters": 3493,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 24186815.0,
+          "projects": 83,
+          "winners": 17,
+          "project_approvals": 287475,
+          "ballots": 61668,
+          "approvals": 287475,
+          "winning_approvals": 141870,
+          "represented": 56308,
+          "paper_ballots": 211
+        },
+        "Local": {
+          "files": 56,
+          "budget": 58773966.0,
+          "projects": 866,
+          "winners": 378,
+          "project_approvals": 265384,
+          "ballots": 64292,
+          "approvals": 265356,
+          "winning_approvals": 147269,
+          "represented": 57753,
+          "paper_ballots": 349
+        },
+        "District": {
+          "files": 18,
+          "budget": 37973301.0,
+          "projects": 424,
+          "winners": 156,
+          "project_approvals": 292167,
+          "ballots": 64956,
+          "approvals": 292167,
+          "winning_approvals": 176896,
+          "represented": 61570,
+          "paper_ballots": 292
+        }
+      },
+      "citywide": {
+        "ballots": 61668,
+        "projects": 83,
+        "min_length": null,
+        "max_length": "5",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 2450,
+          "2": 1588,
+          "3": 1860,
+          "4": 2581,
+          "5": 53189
+        },
+        "mean_length": 4.6616559641953685,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 1348,
+          "2": 523,
+          "3": 343,
+          "4": 293,
+          "5": 2853
+        }
+      }
+    },
+    "2027": {
+      "files": 75,
+      "voters": 54923,
+      "ballots": 140721,
+      "approvals": 602036,
+      "budget": 137867090.0,
+      "synthetic_rows_excluded": 60,
+      "levels_per_person": {
+        "1": 7940,
+        "2": 8168,
+        "3": 38815
+      },
+      "all_15_choices": 23877,
+      "sex": {
+        "F": 34462,
+        "M": 20461
+      },
+      "aged_30_49": 32605,
+      "paper_voters": 405,
+      "zero_winner_voters": 1801,
+      "levels": {
+        "Citywide": {
+          "files": 1,
+          "budget": 27573418.0,
+          "projects": 74,
+          "winners": 24,
+          "project_approvals": 201152,
+          "ballots": 44561,
+          "approvals": 201152,
+          "winning_approvals": 129264,
+          "represented": 42131,
+          "paper_ballots": 176
+        },
+        "Local": {
+          "files": 56,
+          "budget": 67003413.0,
+          "projects": 681,
+          "winners": 385,
+          "project_approvals": 188594,
+          "ballots": 47871,
+          "approvals": 188534,
+          "winning_approvals": 126541,
+          "represented": 45158,
+          "paper_ballots": 241
+        },
+        "District": {
+          "files": 18,
+          "budget": 43290259.0,
+          "projects": 430,
+          "winners": 173,
+          "project_approvals": 212350,
+          "ballots": 48289,
+          "approvals": 212350,
+          "winning_approvals": 133321,
+          "represented": 44417,
+          "paper_ballots": 364
+        }
+      },
+      "citywide": {
+        "ballots": 44561,
+        "projects": 74,
+        "min_length": null,
+        "max_length": "5",
+        "max_sum_points": null,
+        "lengths": {
+          "1": 2590,
+          "2": 1662,
+          "3": 1899,
+          "4": 2509,
+          "5": 35901
+        },
+        "mean_length": 4.514081820425933,
+        "single_project_all_points": null,
+        "zero_winners_by_length": {
+          "1": 1357,
+          "2": 335,
+          "3": 168,
+          "4": 97,
+          "5": 473
+        }
+      }
+    }
+  },
+  "comparisons": {
+    "Poland_Wieliczka_2023_Green_Budget.pb": {
+      "ballots": 6586,
+      "projects": 64,
+      "min_length": "1",
+      "max_length": null,
+      "max_sum_points": null,
+      "lengths": {
+        "1": 3328,
+        "2": 1456,
+        "3": 553,
+        "4": 389,
+        "5": 346,
+        "6": 165,
+        "7": 72,
+        "8": 67,
+        "9": 36,
+        "10": 28,
+        "11": 27,
+        "12": 21,
+        "13": 7,
+        "14": 14,
+        "15": 6,
+        "16": 6,
+        "17": 4,
+        "18": 7,
+        "19": 8,
+        "20": 4,
+        "21": 6,
+        "22": 6,
+        "23": 3,
+        "24": 5,
+        "26": 2,
+        "27": 3,
+        "28": 2,
+        "35": 1,
+        "38": 1,
+        "42": 1,
+        "46": 1,
+        "52": 1,
+        "59": 1,
+        "63": 1,
+        "64": 8
+      },
+      "mean_length": 2.543273610689341,
+      "single_project_all_points": null
+    },
+    "Poland_Swiecie_2024_.pb": {
+      "ballots": 2553,
+      "projects": 22,
+      "min_length": null,
+      "max_length": null,
+      "max_sum_points": null,
+      "lengths": {
+        "1": 2,
+        "3": 2382,
+        "4": 108,
+        "5": 32,
+        "6": 15,
+        "7": 6,
+        "8": 2,
+        "9": 2,
+        "10": 1,
+        "11": 1,
+        "20": 1,
+        "22": 1
+      },
+      "mean_length": 3.1214257735996864,
+      "single_project_all_points": null
+    },
+    "Poland_Swiecie_2025_.pb": {
+      "ballots": 2673,
+      "projects": 12,
+      "min_length": null,
+      "max_length": null,
+      "max_sum_points": null,
+      "lengths": {
+        "3": 2623,
+        "4": 35,
+        "5": 9,
+        "6": 1,
+        "7": 3,
+        "8": 1,
+        "12": 1
+      },
+      "mean_length": 3.030677141788253,
+      "single_project_all_points": null
+    },
+    "Poland_Swiecie_2026_.pb": {
+      "ballots": 3242,
+      "projects": 28,
+      "min_length": null,
+      "max_length": null,
+      "max_sum_points": null,
+      "lengths": {
+        "3": 3026,
+        "4": 101,
+        "5": 68,
+        "6": 22,
+        "7": 12,
+        "8": 5,
+        "9": 1,
+        "10": 2,
+        "11": 3,
+        "28": 2
+      },
+      "mean_length": 3.1449722393584207,
+      "single_project_all_points": null
+    },
+    "Netherlands_Assen_2024.pb": {
+      "ballots": 84,
+      "projects": 14,
+      "min_length": "2",
+      "max_length": null,
+      "max_sum_points": null,
+      "lengths": {
+        "2": 33,
+        "3": 18,
+        "4": 16,
+        "5": 8,
+        "6": 5,
+        "7": 2,
+        "8": 1,
+        "9": 1
+      },
+      "mean_length": 3.392857142857143,
+      "single_project_all_points": null
+    },
+    "Netherlands_Assen_2025.pb": {
+      "ballots": 332,
+      "projects": 32,
+      "min_length": "1",
+      "max_length": null,
+      "max_sum_points": null,
+      "lengths": {
+        "1": 128,
+        "2": 24,
+        "3": 28,
+        "4": 28,
+        "5": 30,
+        "6": 32,
+        "7": 34,
+        "8": 13,
+        "9": 7,
+        "10": 5,
+        "11": 3
+      },
+      "mean_length": 3.6204819277108435,
+      "single_project_all_points": null
+    },
+    "Poland_Czestochowa_2025.pb": {
+      "ballots": 30375,
+      "projects": 44,
+      "min_length": null,
+      "max_length": null,
+      "max_sum_points": "10",
+      "lengths": {
+        "1": 25662,
+        "2": 3062,
+        "3": 915,
+        "4": 411,
+        "5": 187,
+        "6": 63,
+        "7": 29,
+        "8": 13,
+        "9": 7,
+        "10": 26
+      },
+      "mean_length": 1.2549135802469136,
+      "single_project_all_points": 25425,
+      "points_usage": {
+        "total_points_distribution": {
+          "1": 25,
+          "2": 9,
+          "3": 9,
+          "4": 15,
+          "5": 121,
+          "6": 15,
+          "7": 11,
+          "8": 23,
+          "9": 30,
+          "10": 30117
+        },
+        "ballots_below_limit": 258,
+        "below_limit_by_ballot_length": {
+          "1": 237,
+          "2": 9,
+          "3": 7,
+          "4": 4,
+          "5": 1
+        },
+        "unallocated_points": 1224
+      }
+    },
+    "Poland_Katowice_2024.pb": {
+      "ballots": 33695,
+      "projects": 30,
+      "min_length": null,
+      "max_length": null,
+      "max_sum_points": "3",
+      "lengths": {
+        "1": 22308,
+        "2": 6390,
+        "3": 4997
+      },
+      "mean_length": 1.4862442498887076,
+      "single_project_all_points": 21980,
+      "points_usage": {
+        "total_points_distribution": {
+          "1": 218,
+          "2": 219,
+          "3": 33258
+        },
+        "ballots_below_limit": 437,
+        "below_limit_by_ballot_length": {
+          "1": 328,
+          "2": 109
+        },
+        "unallocated_points": 655
+      }
+    },
+    "Poland_Katowice_2026.pb": {
+      "ballots": 31582,
+      "projects": 23,
+      "min_length": null,
+      "max_length": null,
+      "max_sum_points": "3",
+      "lengths": {
+        "1": 20705,
+        "2": 6422,
+        "3": 4455
+      },
+      "mean_length": 1.4854664049141917,
+      "single_project_all_points": 20427,
+      "points_usage": {
+        "total_points_distribution": {
+          "1": 196,
+          "2": 164,
+          "3": 31222
+        },
+        "ballots_below_limit": 360,
+        "below_limit_by_ballot_length": {
+          "1": 278,
+          "2": 82
+        },
+        "unallocated_points": 556
+      }
+    }
+  }
+}

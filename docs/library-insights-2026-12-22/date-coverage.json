@@ -1,0 +1,65 @@
+{
+  "voting_years": {
+    "2015": 9,
+    "2016": 120,
+    "2017": 136,
+    "2018": 151,
+    "2019": 176,
+    "2020": 189,
+    "2021": 139,
+    "2022": 230,
+    "2023": 227,
+    "2024": 199,
+    "2025": 417,
+    "2026": 401
+  },
+  "oldest_year": 2015,
+  "latest_year": 2026,
+  "oldest_files": [
+    {
+      "file": "Poland_Wroclaw_2015_150_-_500.pb",
+      "date_begin": "28.09.2015",
+      "date_end": "12.10.2015"
+    },
+    {
+      "file": "Poland_Wroclaw_2015_from_500.pb",
+      "date_begin": "28.09.2015",
+      "date_end": "12.10.2015"
+    },
+    {
+      "file": "Poland_Wroclaw_2015_up_to_150.pb",
+      "date_begin": "28.09.2015",
+      "date_end": "12.10.2015"
+    },
+    {
+      "file": "US_Stanford_Dataset_PB_Cambridge_2015_vote_approvals.pb",
+      "date_begin": "2015",
+      "date_end": "2015"
+    },
+    {
+      "file": "US_Stanford_Dataset_PB_Cambridge_2015_vote_knapsacks.pb",
+      "date_begin": "2015",
+      "date_end": "2015"
+    },
+    {
+      "file": "US_Stanford_Dataset_PB_Chicago_49th_Ward_2015_vote_approvals.pb",
+      "date_begin": "2015",
+      "date_end": "2015"
+    },
+    {
+      "file": "US_Stanford_Dataset_PB_Dieppe_2015_vote_rankings.pb",
+      "date_begin": "2015",
+      "date_end": "2015"
+    },
+    {
+      "file": "US_Stanford_Dataset_PB_Long_Beach_District_9_2015_vote_approvals.pb",
+      "date_begin": "2015",
+      "date_end": "2015"
+    },
+    {
+      "file": "US_Stanford_Dataset_PB_Vallejo_2015_vote_approvals.pb",
+      "date_begin": "2015",
+      "date_end": "2015"
+    }
+  ]
+}

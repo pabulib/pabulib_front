@@ -7,13 +7,15 @@ tags: insights
 summary: What happens when we count the same participatory budget with a different rule? A PLN 500,000 thought experiment, real Warsaw results and an election that already used Equal Shares.
 ---
 
-In the [first post](/blog/warsaw-voting-data), we looked at Warsaw's PB ballots and saw that most voters use as many choices as they're allowed. In 2026, about half of the individual citywide approvals went to projects that eventually lost. What can we do about that?
+[EDITORIAL NOTE: Add links to the previous post before publication.]
+
+In the first post, we looked at Warsaw's PB ballots and saw that most voters use as many choices as they're allowed. In 2027, 35.7% of the individual citywide approvals went to projects that eventually lost. What can we do about that?
 
 Imagine that tomorrow your city announces a new method of counting its participatory budget (PB). You would still tick the same boxes on the ballot and the city would still have the same amount of money to spend. Could this produce a very different result?
 
 It certainly could. In Warsaw's Bielany district, with PLN 5.5 million on the table and exactly the same 4,915 ballots, we can get anywhere from **14 to 60 winning projects** using different rules available in Pabustats.
 
-There are two decisions a city makes about its PB. The **ballot format** determines how people express their preferences, as we saw with approval, ordinal and cumulative ballots in the first post. The **allocation rule** determines which projects win using those ballots and the project costs. Here we'll keep Warsaw's approval ballots and try different allocation rules.
+There are two decisions a city makes about its PB. The **ballot format** determines how people express their preferences, as we saw with approval, ordinal and cumulative ballots, and limits on the number of choices, in the first post. The **allocation rule** determines which projects win using those ballots and the project costs. Here we'll keep Warsaw's approval ballots and try different allocation rules.
 
 ## How cities usually decide which projects win
 
@@ -135,7 +137,7 @@ Whenever we receive a spreadsheet or other export from a PB organizer, we conver
 
 For an organizer considering a different rule, the previous edition offers a good starting point. On the exact same ballots, what would the change do to a large park or a small workshop? How many voters would gain or lose representation? How much money would be left, and where would funded projects be located? Pabulib makes these questions empirically answerable.
 
-The exercise is a counterfactual. If a municipality actually changes its rules, proposals and voting behaviour may change too, just as we saw with ballot limits in [part one](/blog/warsaw-voting-data). Simulations help quantify the direct effects of the allocation procedure and give organizers something concrete to discuss with residents.
+The exercise is a counterfactual. If a municipality actually changes its rules, proposals and voting behaviour may change too, just as we saw with ballot limits in part one. Simulations help quantify the direct effects of the allocation procedure and give organizers something concrete to discuss with residents.
 
 Try an election that you know in [Pabustats](/pabustats/). We'd love to hear which projects you expected to win and what the alternative calculation tells you. If you'd like to work on the methods themselves, there's also [Pabutools](https://github.com/COMSOC-Community/pabutools) and the [research paper on proportional participatory budgeting](https://arxiv.org/abs/2008.13276).
 
