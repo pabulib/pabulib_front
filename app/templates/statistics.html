@@ -20,9 +20,9 @@
   .stats-country-metrics dd { font-size: .85rem; font-weight: 650; color: var(--stats-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
   @media (min-width: 768px) { .stats-country-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (min-width: 1100px) { .stats-country-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  .stats-kpi { min-width: 0; padding: 1rem; border: 1px solid var(--stats-line); border-radius: .75rem; background: white; }
+  .stats-kpi { min-width: 0; padding: 1rem .75rem; border: 1px solid var(--stats-line); border-radius: .75rem; background: white; text-align: center; container-type: inline-size; display: grid; align-content: center; }
   .stats-kpi dt { color: var(--stats-muted); font-size: .8rem; font-weight: 600; }
-  .stats-kpi dd { color: var(--stats-ink); margin-top: .5rem; font-size: clamp(1.25rem, 3.8vw, 2rem); font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .stats-kpi dd { color: var(--stats-ink); margin-top: .5rem; font-size: 1.15rem; font-size: clamp(1rem, 16.5cqi, 1.8rem); font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .stats-card { min-width: 0; border: 1px solid var(--stats-line); border-radius: .75rem; background: white; padding: 1.25rem; }
   .stats-card h3 { font-size: 1rem; font-weight: 700; color: var(--stats-ink); }
   .stats-card p { color: var(--stats-muted); font-size: .8rem; line-height: 1.6; margin-top: .35rem; }
@@ -37,7 +37,7 @@
   .stats-table tbody tr:hover { background: #f8fafc; }
   .stats-section-heading { font-size: 1.3rem; font-weight: 750; color: var(--stats-ink); margin-bottom: .85rem; }
   @media (min-width: 640px) { .stats-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-  @media (min-width: 1100px) { .stats-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } .stats-kpi dd { font-size: clamp(1.25rem, 1.7vw, 1.8rem); } }
+  @media (min-width: 1100px) { .stats-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   @media (max-width: 420px) { .stats-card { padding: .85rem; } .stats-table th, .stats-table td { padding: .65rem; } }
 </style>
 
@@ -61,7 +61,7 @@
   </div>
 
   <dl class="stats-kpis mb-3">
-    {% for label, key in [('Files', 'files'), ('Countries / areas', 'countries'), ('Cities / units', 'cities'), ('Vote records', 'votes'), ('Projects', 'projects'), ('Selected (code 1)', 'selected')] %}
+    {% for label, key in [('Files', 'files'), ('Countries / areas', 'countries'), ('Cities / units', 'cities'), ('Vote records', 'votes'), ('Projects', 'projects'), ('Selected', 'selected')] %}
       <div class="stats-kpi">
         <dt>{{ label }}</dt>
         <dd>{{ formatted[key] }}</dd>
