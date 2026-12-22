@@ -25,6 +25,14 @@ def format_short_number(n: float) -> str:
     return f"-{s}" if neg else s
 
 
+def format_compact_eur(amount: float) -> str:
+    if amount >= 1_000_000_000:
+        return f"€{amount / 1_000_000_000:,.1f}B"
+    if amount >= 1_000_000:
+        return f"€{amount / 1_000_000:,.1f}M"
+    return f"€{format_short_number(amount)}"
+
+
 def format_int(num: int) -> str:
     return f"{num:,}".replace(",", " ")
 

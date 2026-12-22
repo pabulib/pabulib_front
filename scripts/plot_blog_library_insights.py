@@ -28,8 +28,8 @@ plt.rcParams.update({
 })
 
 
-def figure(title, subtitle, height=4.8):
-    fig = plt.figure(figsize=(12.8, height), facecolor="white")
+def figure(title, subtitle, height=4.8, width=12.8):
+    fig = plt.figure(figsize=(width, height), facecolor="white")
     fig.text(.055, .94, title, size=21, weight="bold", va="top")
     fig.text(.055, .845, subtitle, size=11.5, color=MUTED, va="top")
     return fig
@@ -54,18 +54,39 @@ def average(ages):
 
 def plot_finances():
     data = json.loads(FINANCES.read_text())
-    totals = data["included"]["totals"]
-    fig = figure("Over half a billion euros in selected project costs",
-                 f"{totals['files']:,} budget pools · {totals['selected_projects']:,} marked projects · ECB rates: 22 December 2026", 3.9)
-    items = [("budget_eur", "Recorded budgets", BLUE),
-             ("selected_cost_eur", "Recorded cost of selected projects", TEAL)]
-    for i, (key, label, color) in enumerate(items):
-        left = .055 + .455 * i
-        fig.add_artist(FancyBboxPatch((left, .27), .425, .41, transform=fig.transFigure,
+    raw = data["raw"]["totals"]
+    included = data["included"]["totals"]
+    fig = figure("The money behind the ballots",
+                 "22 December 2026 snapshot · annual ECB reference rates", 6.5, width=7.6)
+    items = [(raw["budget_eur"], f"Recorded budget across all {raw['files']:,} files", BLUE),
+             (included["budget_eur"], f"{included['files']:,} pools after budget exclusions", BLUE),
+             (included["selected_cost_eur"], f"Recorded cost of {included['selected_projects']:,} selected projects", TEAL)]
+    for i, (amount, label, color) in enumerate(items):
+        bottom = .61 - .205 * i
+        fig.add_artist(FancyBboxPatch((.055, bottom), .89, .175, transform=fig.transFigure,
                                      boxstyle="round,pad=0.008,rounding_size=0.02", fc=PALE, ec="none"))
-        fig.text(left + .025, .49, f"€{float(totals[key]) / 1e6:,.1f} million", size=30, weight="bold", color=color)
-        fig.text(left + .025, .345, label, size=13)
-    save(fig, "money", "These are recorded amounts, not audited spending. Incomplete outcomes mean the gap is not unspent money.")
+        fig.text(.085, bottom + .083, f"€{float(amount) / 1e6:,.1f} million", size=28, weight="bold", color=color)
+        fig.text(.085, bottom + .033, label, size=12)
+    save(fig, "money", "Nominal amounts. Budget exclusions remove experiments and repeated\nrepresentations of a budget. Selected costs are project estimates.")
+
+
+def plot_census(data):
+    c = data["all"]["counts"]
+    finances = json.loads(FINANCES.read_text())["raw"]["totals"]
+    voting_years = {int(re.search(r"\b(?:19|20)\d{2}\b", f["meta"]["date_begin"]).group()) for f in data["files"]}
+    fig = figure("The Pabulib collection in numbers",
+                 f"Voting years {min(voting_years)}–{max(voting_years)} · snapshot: 22 December 2026", 4.8, width=7.6)
+    items = [(c["rows"], "vote records"), (c["files"], "PB instances"),
+             (c["projects"], "project entries"), (finances["selected_code1"], "selected (code 1)")]
+    for i, (n, label) in enumerate(items):
+        left = .055 + .455 * (i % 2)
+        bottom = .51 - .29 * (i // 2)
+        fig.add_artist(FancyBboxPatch((left, bottom), .425, .25, transform=fig.transFigure,
+                                     boxstyle="round,pad=0.008,rounding_size=0.02", fc=PALE, ec="none"))
+        fig.text(left + .025, bottom + .123, f"{n:,}", size=25, weight="bold", color=TEAL if i == 3 else BLUE)
+        fig.text(left + .025, bottom + .046, label, size=12)
+    special = finances["selected_projects"] - finances["selected_code1"]
+    save(fig, "census", f"Vote records can include the same people. {special} further projects carry\nspecial selection codes, giving {finances['selected_projects']:,} marked winners in total.")
 
 
 def main():
@@ -73,22 +94,8 @@ def main():
     a = d["all"]
     c = a["counts"]
     types = d["by_vote_type"]
-
-    voting_years = {int(re.search(r"\b(?:19|20)\d{2}\b", f["meta"]["date_begin"]).group()) for f in d["files"]}
-    fig = figure("A census of the Pabulib collection",
-                 f"Voting years {min(voting_years)}–{max(voting_years)} · snapshot: 22 December 2026", 3.3)
-    items = [(c["rows"], "vote records"), (c["files"], "PB instances"),
-             (c["projects"], "project entries"), (c["selected_projects"], "marked as selected")]
-    for i, (n, label) in enumerate(items):
-        left = .055 + .23 * i
-        fig.add_artist(FancyBboxPatch((left, .26), .215, .43, transform=fig.transFigure,
-                                     boxstyle="round,pad=0.008,rounding_size=0.02", fc=PALE, ec="none"))
-        fig.text(left + .012, .49, f"{n:,}", size=26, weight="bold", color=TEAL if i == 3 else BLUE)
-        fig.text(left + .012, .345, label, size=12)
-    save(fig, "census", "Records are not unique people. The census includes experiments and reconstructed records.")
-
-    if FINANCES.exists():
-        plot_finances()
+    plot_census(d)
+    plot_finances()
 
     ages = {int(k): v for k, v in a["ages"].items()}
     age_n = sum(ages.values())

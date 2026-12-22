@@ -10,6 +10,16 @@
   .stats-charts-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   @media (min-width: 1024px) { .stats-charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .stats-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .stats-country-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
+  .stats-country { min-width: 0; padding: .875rem; border: 1px solid var(--stats-line); border-radius: .75rem; background: white; }
+  .stats-country-name { display: flex; align-items: center; gap: .5rem; min-width: 0; font-size: .95rem; font-weight: 700; color: var(--stats-ink); overflow-wrap: anywhere; }
+  .stats-country-name img { flex: 0 0 24px; width: 24px; height: 18px; object-fit: cover; border-radius: 2px; }
+  .stats-country-metrics { display: grid; gap: .3rem; margin-top: .75rem; }
+  .stats-country-metrics div { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; min-width: 0; padding: .35rem .45rem; background: #f8fafc; border-radius: .4rem; }
+  .stats-country-metrics dt { font-size: .69rem; color: var(--stats-muted); }
+  .stats-country-metrics dd { font-size: .85rem; font-weight: 650; color: var(--stats-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (min-width: 768px) { .stats-country-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 1100px) { .stats-country-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .stats-kpi { min-width: 0; padding: 1rem; border: 1px solid var(--stats-line); border-radius: .75rem; background: white; }
   .stats-kpi dt { color: var(--stats-muted); font-size: .8rem; font-weight: 600; }
   .stats-kpi dd { color: var(--stats-ink); margin-top: .5rem; font-size: clamp(1.25rem, 3.8vw, 2rem); font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -44,7 +54,10 @@
 <section class="stats-page max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24">
   <div class="mb-6">
     <h1 class="text-4xl font-bold text-slate-900">Statistics</h1>
-    <p class="text-sm sm:text-base text-slate-600 mt-2">An overview of the datasets currently in Pabulib.</p>
+    <p class="text-sm sm:text-base text-slate-600 mt-2">Statistics update automatically whenever a dataset is added or updated.</p>
+    {% if totals.latest_file_update %}
+    <p class="mt-2 text-sm text-slate-500">Latest file update <time class="font-semibold text-slate-700" datetime="{{ totals.latest_file_update.isoformat(timespec='seconds') }}Z">{{ totals.latest_file_update.strftime('%d %b %Y, %H:%M') }} UTC</time></p>
+    {% endif %}
   </div>
 
   <dl class="stats-kpis mb-3">
@@ -63,7 +76,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
         <div>
           <div class="text-sm font-semibold text-slate-600">Sum of recorded file budgets (estimated)</div>
-          <div class="text-4xl sm:text-5xl font-bold tracking-tight text-indigo-700 mt-2 tabular-nums" title="€{{ formatted.budget }}">{% if totals.converted_files %}€{{ formatted.budget_short }}{% else %}—{% endif %}</div>
+          <div class="text-4xl sm:text-5xl font-bold tracking-tight text-indigo-700 mt-2 tabular-nums" title="€{{ formatted.budget }}">{% if totals.converted_files %}{{ formatted.budget_short }}{% else %}—{% endif %}</div>
           <p>Computed from {{ format_int(totals.converted_files) }} of {{ formatted.files }} current files.</p>
         </div>
         <div class="max-w-md text-sm text-slate-600 leading-relaxed">
@@ -94,32 +107,33 @@
 
   <section class="mb-9" aria-labelledby="coverageHeading">
     <h2 id="coverageHeading" class="stats-section-heading">Library coverage</h2>
+    <h3 class="text-base font-bold text-slate-900 mb-3">Countries and areas in the library</h3>
+    <div class="stats-country-grid mb-4">
+      {% for country in series.countries_summary %}
+      <article class="stats-country">
+        <h4 class="stats-country-name">
+          {% if country.flag_code %}
+            <img src="https://flagcdn.com/24x18/{{ country.flag_code }}.png" srcset="https://flagcdn.com/48x36/{{ country.flag_code }}.png 2x" alt="" width="24" height="18" loading="lazy">
+          {% else %}<span aria-hidden="true">🌐</span>{% endif %}
+          {{ country.label }}
+        </h4>
+        <div class="mt-2 text-lg font-bold text-slate-900 tabular-nums">{{ format_int(country.votes) }}</div>
+        <div class="text-xs text-slate-500">vote records</div>
+        <dl class="stats-country-metrics">
+          <div><dt>Files</dt><dd>{{ format_int(country.files) }}</dd></div>
+          <div><dt>Cities / units</dt><dd>{{ format_int(country.cities) }}</dd></div>
+          <div><dt>Projects</dt><dd>{{ format_int(country.projects) }}</dd></div>
+          <div><dt>Budget</dt><dd>{% if country.budget_eur is not none %}<span title="€{{ format_int(country.budget_eur|round|int) }}" aria-label="€{{ format_int(country.budget_eur|round|int) }}">{{ format_compact_eur(country.budget_eur) }}</span>{% else %}—{% endif %}</dd></div>
+        </dl>
+      </article>
+      {% else %}<p class="text-sm text-slate-500">No country data available.</p>{% endfor %}
+    </div>
     <div class="stats-charts-grid mb-4">
       {{ chart('chartGrowth', 'Library growth', 'Cumulative number of current files by first recorded addition.') }}
       {{ chart('chartYear', 'Files by voting year', 'Uses the voting date where available, otherwise the edition year.') }}
       {{ chart('chartVotesYear', 'Vote records by voting year', 'Records from all datasets with a known year.', true) }}
       {{ chart('chartTopCities', 'Locations with the most vote records', 'Top 15 cities or units across all available editions.', true) }}
     </div>
-    <article class="stats-card overflow-hidden">
-      <h3 class="mb-3">Countries and areas in the library</h3>
-      <div class="overflow-x-auto">
-        <table class="stats-table">
-          <thead><tr><th scope="col">Country / area</th><th scope="col">Cities / units</th><th scope="col">Files</th><th scope="col">Projects</th><th scope="col">Vote records</th><th scope="col">Budget (EUR)</th></tr></thead>
-          <tbody>
-            {% for country in series.countries_summary %}
-            <tr>
-              <td class="font-semibold">{{ country.label }}</td>
-              <td>{{ format_int(country.cities) }}</td>
-              <td>{{ format_int(country.files) }}</td>
-              <td>{{ format_int(country.projects) }}</td>
-              <td>{{ format_int(country.votes) }}</td>
-              <td>{% if country.budget_eur is not none %}€{{ format_int(country.budget_eur|round|int) }}{% else %}—{% endif %}</td>
-            </tr>
-            {% else %}<tr><td colspan="6" class="text-slate-500">No country data available.</td></tr>{% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </article>
   </section>
 
   <section aria-labelledby="votingHeading">

@@ -10,6 +10,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.models import PBFile
 from app.services.pb_service import aggregate_statistics_cached
+from app.utils.formatting import format_compact_eur
 from app.services.statistics_service import budget_in_eur, build_statistics, _ECB_RATES, _ECB_LATEST_YEAR
 
 
@@ -51,6 +52,10 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(budget_in_eur(1000, "EUR", None), Decimal(1000))
         self.assertEqual(series["library_growth"][-1]["value"], 6)
         self.assertEqual(totals["total_votes"], 600)
+        self.assertEqual(totals["latest_file_update"], datetime(2026, 12, 1))
+        flags = {row["label"]: row["flag_code"] for row in series["countries_summary"]}
+        self.assertEqual(flags, {"Poland": "pl", "Hungary": "hu", "Germany": "de"})
+        self.assertEqual(format_compact_eur(655722105.23), "€655.7M")
 
     def test_current_versions_and_fresh_data(self):
         engine = create_engine("sqlite:///:memory:")
@@ -62,20 +67,22 @@ class StatisticsTests(unittest.TestCase):
             with Session.begin() as session:
                 yield session
 
-        def insert(name, current=True, votes=100):
-            data = vars(dataset(file_name=name, num_votes=votes))
+        def insert(name, current=True, votes=100, ingested_at=datetime(2026, 12, 1)):
+            data = vars(dataset(file_name=name, num_votes=votes, ingested_at=ingested_at))
             with Session.begin() as session:
                 session.add(PBFile(**data, path=name, group_key=name, file_mtime=datetime(2026, 12, 1), is_current=current))
 
         try:
             insert("current.pb")
-            insert("old.pb", False, 999)
+            insert("old.pb", False, 999, datetime(2026, 12, 22))
             with patch("app.services.pb_service.get_session", get_session):
                 totals, _ = aggregate_statistics_cached()
                 self.assertEqual((totals["total_files"], totals["total_votes"]), (1, 100))
-                insert("new.pb", votes=200)
+                self.assertEqual(totals["latest_file_update"], datetime(2026, 12, 1))
+                insert("new.pb", votes=200, ingested_at=datetime(2026, 12, 2))
                 totals, _ = aggregate_statistics_cached()
                 self.assertEqual((totals["total_files"], totals["total_votes"]), (2, 300))
+                self.assertEqual(totals["latest_file_update"], datetime(2026, 12, 2))
         finally:
             engine.dispose()
 

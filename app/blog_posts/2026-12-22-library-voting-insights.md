@@ -7,21 +7,21 @@ tags: insights
 summary: A tour of the whole Pabulib collection: the money behind the ballots, who casts them, where the points go, and what happens when your favourite project loses. Seven findings, nine graphics.
 ---
 
-We opened every file in Pabulib and counted. Here is the collection at the **end of 2026**:
+We opened every file in Pabulib and counted. Here is the collection on **22 December 2026**. For the latest numbers, visit our [live Statistics page](/statistics).
 
-![Pabulib covers voting years 2015–2026. Its 22 December 2026 snapshot contains 9,411,629 vote records across 2,394 PB instances, with 41,149 project entries and 12,647 marked as selected.](/static/images/blog/library-census.png)
+![Pabulib covers voting years 2015–2026. Its 22 December 2026 snapshot contains 9,411,629 vote records across 2,394 PB instances, with 41,149 project entries and 12,557 marked as selected with code 1. A further 90 have special selection codes.](/static/images/blog/library-census.png)
 
-Our data go back to **2015**. An instance can be a citywide contest, a district or another separate pool. These are **records, not unique people**: one resident can appear in several years and ballot tiers. “Selected” means marked as a winner in the data, not necessarily already built; 3,763 projects have no recorded outcome.
+Our data go back to **2015**. An instance can be a citywide contest, a district or another separate pool. These are **records, not unique people**: one resident can appear in several years and ballot tiers. There are **12,557 projects with `selected=1`**, as shown in Statistics, and another 90 with special selection codes 2 or 3. Altogether 12,647 projects are marked as winners, and 3,763 projects have no recorded outcome.
 
 ## The money behind the ballots
 
-After removing experiments and repeated representations of the same budget, **2,318 budget pools** remain. Here is their scale in euros:
+The recorded budgets across all **2,394 files add up to €655.7 million**, the same measure shown on our [Statistics page](/statistics). Removing 76 files representing experiments or repeated budgets leaves **2,318 pools worth €626.6 million**.
 
-![Recorded budgets total approximately €624.2 million; the recorded cost of 12,647 selected projects totals €531.9 million, using ECB exchange rates from 22 December 2026.](/static/images/blog/library-money.png)
+![The 22 December snapshot contains €655.7 million in recorded file budgets, €626.6 million after excluding experiments and repeated budgets, and €536.9 million in recorded costs of 12,647 selected projects.](/static/images/blog/library-money.png)
 
-That is **over half a billion euros** attached to winning ideas. These are recorded budget ceilings and project estimates, not spending receipts; reserve transfers and partial funding remain as recorded. Outcomes are missing for 207 pools, so the gap does not measure unspent money.
+That is **€536.9 million** attached to winning ideas. The numbers represent recorded budget ceilings and project estimates, with reserve transfers and partial funding retained as recorded. We have no project outcomes for 207 of the retained budget pools, so the totals measure different aspects of the data.
 
-(All currencies converted to euros using [ECB rates from 22 December 2026](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html), without adjusting for inflation.)
+We converted each file's budget and selected project costs using the average [ECB reference rate](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) for the voting year, with the rate data available on 22 December 2026. All amounts are nominal euros.
 
 For the findings below, we remove flagged experiments and identified synthetic duplicates, leaving **9,256,575 records**. The collection is overwhelmingly Polish: 96.5% of the full census. With that in mind, here are seven things that caught our eye.
 

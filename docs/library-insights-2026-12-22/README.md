@@ -23,7 +23,8 @@ The first command reads the current library and overwrites the aggregates and ma
 | Vote records | 9,411,629 | Rows in `VOTES`, including experiments and reconstructed entries |
 | Instances | 2,394 | Files, with unique `(country, unit, instance, subunit)` identities |
 | Project entries | 41,149 | Rows in `PROJECTS`, identified within their file |
-| Marked selected | 12,647 | `selected` equal to 1, 2 or 3 |
+| Selected (code 1, as in Statistics) | 12,557 | `selected` equal to 1 |
+| Marked selected including special codes | 12,647 | `selected` equal to 1, 2 or 3 |
 | Projects with known status | 37,386 | `selected` equal to 0, 1, 2 or 3 |
 | Projects without status | 3,763 | No `selected` value |
 

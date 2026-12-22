@@ -4,6 +4,8 @@ from decimal import Decimal
 import json
 from pathlib import Path
 
+import pycountry
+
 
 _ECB = json.loads(Path(__file__).with_name("ecb_annual_rates.json").read_text())
 _ECB_RATES = {
@@ -48,6 +50,13 @@ def _library_growth(additions):
         year, month_index = divmod(month, 12)
         rows.append({"label": f"{year:04d}-{month_index + 1:02d}", "value": cumulative})
     return rows
+
+
+def _country_flag(country):
+    try:
+        return pycountry.countries.lookup(country).alpha_2.lower()
+    except LookupError:
+        return None
 
 
 def build_statistics(files):
@@ -137,6 +146,7 @@ def build_statistics(files):
         "total_votes": sum_votes,
         "total_selected_projects": sum_selected,
         "total_budget_eur": float(total_budget),
+        "latest_file_update": max((row.ingested_at for row in files if row.ingested_at), default=None),
         "budget_by_currency": dict(native_budgets),
         "converted_files": converted_files,
         "missing_budget_files": missing_budget,
@@ -163,7 +173,7 @@ def build_statistics(files):
         ],
         "countries_summary": sorted(
             [
-                {"label": country, **group, "cities": len(group["cities"]), "budget_eur": float(group["budget_eur"]) if group["budget_files"] else None}
+                {"label": country, "flag_code": _country_flag(country), **group, "cities": len(group["cities"]), "budget_eur": float(group["budget_eur"]) if group["budget_files"] else None}
                 for country, group in countries.items()
             ],
             key=lambda row: (-row["votes"], row["label"]),

@@ -105,7 +105,7 @@ from .services.rule_comparison_queue import (
 )
 from .utils.file_helpers import is_safe_filename as _is_safe_filename
 from .utils.filename_normalization import normalize_storage_filename
-from .utils.formatting import format_int as _format_int, format_short_number
+from .utils.formatting import format_int as _format_int, format_compact_eur
 from .utils.load_pb_file import parse_pb_file_preview, parse_pb_lines
 from .utils.pb_utils import parse_comments_from_meta as _parse_comments_from_meta
 from .utils.pb_utils import pb_depreciated_folder as _pb_depreciated_folder
@@ -2457,13 +2457,14 @@ def statistics_page():
         "selected": _format_int(totals.get("total_selected_projects", 0)),
     }
     formatted["budget"] = _format_int(round(totals["total_budget_eur"]))
-    formatted["budget_short"] = format_short_number(totals["total_budget_eur"])
+    formatted["budget_short"] = format_compact_eur(totals["total_budget_eur"])
     return render_template(
         "statistics.html",
         totals=totals,
         formatted=formatted,
         series=series,
         format_int=_format_int,
+        format_compact_eur=format_compact_eur,
     )
 
 

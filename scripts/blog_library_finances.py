@@ -1,14 +1,15 @@
 """Sum recorded budgets and selected project costs for the library blog post.
 
-Reads META and PROJECTS only. Uses the frozen ECB rate snapshot, removes
-experimental budgets and verified alternative representations, and retains
-documented adjusted budget ceilings and project cost estimates as recorded.
+Reads META and PROJECTS only. Applies the annual ECB reference rates used
+by Statistics to the 22 December snapshot and retains both the all-file sum
+and the sum after excluding experiments and verified alternative representations.
 These are not audited expenditure or net municipal funding totals.
 """
 
 import csv
 import hashlib
 import json
+import re
 from collections import Counter, defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -93,40 +94,63 @@ def classify(files):
     return exclusions
 
 
-def aggregate(records, rates):
+def voting_year(meta):
+    match = re.search(r"(\d{4})", meta.get("date_begin", ""))
+    if match and 1900 <= int(match.group()) <= 2100:
+        return int(match.group())
+    for value in (meta.get("year"), meta.get("instance")):
+        if value and value.isdigit() and 1900 <= int(value) <= 2100:
+            return int(value)
+    return None
+
+
+def aggregate(records, fx):
+    latest_year = int(fx["through"][:4])
+    rates = {int(year): {currency: decimal(rate) for currency, rate in table.items()}
+             for year, table in fx["rates"].items()}
     grouped = defaultdict(lambda: {"files": 0, "budget": Decimal(0), "outcome_files": 0,
                                    "budget_with_outcomes": Decimal(0), "selected_projects": 0,
-                                   "selected_cost": Decimal(0)})
+                                   "selected_code1": 0, "selected_cost": Decimal(0),
+                                   "budget_eur": Decimal(0), "selected_cost_eur": Decimal(0),
+                                   "budget_with_outcomes_eur": Decimal(0)})
     for record in records:
-        group = grouped[record["currency"]]
+        currency = record["currency"]
+        year = record["voting_year"]
+        rate_year = min(year, latest_year) if year is not None else latest_year
+        rate = Decimal(1) if currency == "EUR" else rates[rate_year][currency]
+        group = grouped[currency]
+        budget = decimal(record["budget"])
+        selected_cost = decimal(record["selected_cost"])
         group["files"] += 1
-        group["budget"] += Decimal(record["budget"])
+        group["budget"] += budget
         group["selected_projects"] += record["selected_projects"]
-        group["selected_cost"] += Decimal(record["selected_cost"])
+        group["selected_code1"] += record["selected_code1"]
+        group["selected_cost"] += selected_cost
+        group["budget_eur"] += budget / rate
+        group["selected_cost_eur"] += selected_cost / rate
         if record["complete_outcome"]:
             group["outcome_files"] += 1
-            group["budget_with_outcomes"] += Decimal(record["budget"])
+            group["budget_with_outcomes"] += budget
+            group["budget_with_outcomes_eur"] += budget / rate
     totals = {}
-    for key in ("files", "outcome_files", "selected_projects"):
+    for key in ("files", "outcome_files", "selected_projects", "selected_code1"):
         totals[key] = sum(g[key] for g in grouped.values())
     totals["missing_outcome_files"] = totals["files"] - totals["outcome_files"]
-    for key in ("budget", "selected_cost", "budget_with_outcomes"):
-        totals[key + "_eur"] = money(sum(g[key] / rates[currency] for currency, g in grouped.items()))
-    by_currency = {}
-    for currency, group in sorted(grouped.items()):
-        by_currency[currency] = {k: money(v) if isinstance(v, Decimal) else v for k, v in group.items()}
-        for key in ("budget", "selected_cost", "budget_with_outcomes"):
-            by_currency[currency][key + "_eur"] = money(group[key] / rates[currency])
+    for key in ("budget_eur", "selected_cost_eur", "budget_with_outcomes_eur"):
+        totals[key] = money(sum(g[key] for g in grouped.values()))
+    by_currency = {
+        currency: {key: money(value) if isinstance(value, Decimal) else value for key, value in group.items()}
+        for currency, group in sorted(grouped.items())
+    }
     return {"totals": totals, "by_currency": by_currency}
 
 
-def collect():
-    fx = json.loads((OUTPUT / "exchange-rates.json").read_text())
-    rates = {currency: decimal(rate) for currency, rate in fx["rates"].items()}
-    assert all(rate > 0 for rate in rates.values())
-    with (OUTPUT / "manifest.csv").open() as source:
+def collect(root=ROOT, rates_path=None):
+    output = root / "docs/library-insights-2026-12-22"
+    fx = json.loads((rates_path or output / "exchange-rates.json").read_text())
+    with (output / "manifest.csv").open() as source:
         manifest = {row["filename"]: row["sha256"] for row in csv.DictReader(source)}
-    paths = sorted((ROOT / "pb_files").glob("*.pb"))
+    paths = sorted((root / "pb_files").glob("*.pb"))
     assert {p.name for p in paths} == set(manifest), "Library differs from the census snapshot"
     files = [read_file(path, manifest[path.name]) for path in paths]
     exclusions = classify(files)
@@ -139,14 +163,17 @@ def collect():
         records.append({
             "file": file["file"], "sha256": file["sha256"], "currency": m["currency"],
             "budget": money(decimal(m["budget"])),
-            "selected_projects": len(selected), "selected_cost": money(sum(costs, Decimal(0))),
+            "voting_year": voting_year(m),
+            "selected_projects": len(selected),
+            "selected_code1": sum(p.get("selected") == "1" for p in selected),
+            "selected_cost": money(sum(costs, Decimal(0))),
             "complete_outcome": all(p.get("selected") in {"0", "1", "2", "3"} for p in projects),
             "exclusion": exclusions.get(file["file"], ""),
         })
-    raw = aggregate(records, rates)
-    included = aggregate([r for r in records if not r["exclusion"]], rates)
-    excluded = aggregate([r for r in records if r["exclusion"]], rates)
-    census = json.loads((OUTPUT / "statistics.json").read_text())["all"]["counts"]
+    raw = aggregate(records, fx)
+    included = aggregate([r for r in records if not r["exclusion"]], fx)
+    excluded = aggregate([r for r in records if r["exclusion"]], fx)
+    census = json.loads((output / "statistics.json").read_text())["all"]["counts"]
     assert raw["totals"]["files"] == census["files"]
     assert raw["totals"]["selected_projects"] == census["selected_projects"]
     assert included["totals"]["selected_projects"] == raw["totals"]["selected_projects"]
@@ -156,10 +183,11 @@ def collect():
         "excluded_file_counts": dict(Counter(exclusions.values())),
         "raw": raw, "included": included, "excluded": excluded, "files": records,
     }
-    (OUTPUT / "finances.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
-    print(json.dumps(included, ensure_ascii=False, indent=2))
-    print("Exclusions:", result["excluded_file_counts"])
+    return result
 
 
 if __name__ == "__main__":
-    collect()
+    result = collect()
+    (OUTPUT / "finances.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+    print("All files:", result["raw"]["totals"])
+    print("Without experiments and repeat budgets:", result["included"]["totals"])
