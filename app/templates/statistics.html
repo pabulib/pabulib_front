@@ -48,26 +48,26 @@
   </div>
 
   <dl class="stats-kpis mb-3">
-    {% for label, key in [('Files', 'files'), ('Countries / areas', 'countries'), ('Cities / units', 'cities'), ('Vote records', 'votes'), ('Projects', 'projects'), ('Selected projects', 'selected')] %}
+    {% for label, key in [('Files', 'files'), ('Countries / areas', 'countries'), ('Cities / units', 'cities'), ('Vote records', 'votes'), ('Projects', 'projects'), ('Selected (code 1)', 'selected')] %}
       <div class="stats-kpi">
         <dt>{{ label }}</dt>
         <dd>{{ formatted[key] }}</dd>
       </div>
     {% endfor %}
   </dl>
-  <p class="text-xs text-slate-500 mb-8">Vote records are counted across files. A participant may appear in multiple files. Selected projects are counted where the data record this field.</p>
+  <p class="text-xs text-slate-500 mb-8">Vote records are counted across files. A participant may appear in multiple files. The selected count uses <code>selected=1</code>.</p>
 
   <section class="mb-9" aria-labelledby="budgetsHeading">
     <h2 id="budgetsHeading" class="stats-section-heading">Budgets in EUR</h2>
     <div class="stats-card mb-4 bg-slate-50">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
         <div>
-          <div class="text-sm font-semibold text-slate-600">Total recorded budget (estimated)</div>
+          <div class="text-sm font-semibold text-slate-600">Sum of recorded file budgets (estimated)</div>
           <div class="text-4xl sm:text-5xl font-bold tracking-tight text-indigo-700 mt-2 tabular-nums" title="€{{ formatted.budget }}">{% if totals.converted_files %}€{{ formatted.budget_short }}{% else %}—{% endif %}</div>
           <p>Computed from {{ format_int(totals.converted_files) }} of {{ formatted.files }} current files.</p>
         </div>
         <div class="max-w-md text-sm text-slate-600 leading-relaxed">
-          Budgets use the average <a class="text-indigo-700 underline" href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html" target="_blank" rel="noopener noreferrer">ECB reference rate</a> for the voting year, with data through {{ totals.rate_through }}. Amounts are nominal estimates and are not adjusted for inflation.
+          Budgets use the average <a class="text-indigo-700 underline" href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html" target="_blank" rel="noopener noreferrer">ECB reference rate</a> for the voting year, with data through {{ totals.rate_through }}. These are nominal estimates before inflation adjustment. Research datasets and repeated budget pools are included.
           {% if totals.fallback_rate_files %}<p>{{ format_int(totals.fallback_rate_files) }} files without a known or available future year use the {{ totals.rate_year }} average.</p>{% endif %}
           {% if totals.missing_budget_files or totals.missing_rate_files %}<p>Excluded from EUR totals: {{ format_int(totals.missing_budget_files) }} files without a usable budget and {{ format_int(totals.missing_rate_files) }} without an applicable reference rate.</p>{% endif %}
         </div>
@@ -75,7 +75,7 @@
     </div>
     <div class="stats-charts-grid mb-4">
       {{ chart('chartBudgetYear', 'Budget by voting year', 'Estimated nominal EUR for files with a known year.') }}
-      {{ chart('chartBudgetCountry', 'Budget by country / area', 'All converted budgets on the same EUR scale.') }}
+      {{ chart('chartBudgetCountry', 'Budget by country / area', 'All converted file budgets on the same EUR scale.') }}
     </div>
     <details class="stats-card">
       <summary class="text-sm font-semibold text-slate-800 cursor-pointer">Original currency totals and conversions</summary>
