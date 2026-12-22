@@ -139,7 +139,12 @@
       {% else %}<p class="text-sm text-slate-500">No country data available.</p>{% endfor %}
     </div>
     <div class="stats-charts-grid mb-4">
-      {{ chart('chartGrowth', 'Library growth', 'Cumulative number of current files by first recorded addition.') }}
+      {% if series.library_growth %}
+        {% set baseline = series.library_growth[0] %}
+        {{ chart('chartGrowth', 'Recorded growth since ' ~ baseline.label, 'The first available month already records ' ~ format_int(baseline.value) ~ ' current files, including earlier additions.') }}
+      {% else %}
+        {{ chart('chartGrowth', 'Recorded library growth', 'Cumulative number of current files by first recorded addition.') }}
+      {% endif %}
       {{ chart('chartYear', 'Files by voting year', 'Uses the voting date where available, otherwise the edition year.') }}
       {{ chart('chartVotesYear', 'Vote records by voting year', 'Records from all datasets with a known year.', true) }}
       {{ chart('chartTopCities', 'Locations with the most vote records', 'Top 15 cities or units across all available editions.', true) }}
