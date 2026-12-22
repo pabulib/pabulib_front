@@ -105,7 +105,7 @@ from .services.rule_comparison_queue import (
 )
 from .utils.file_helpers import is_safe_filename as _is_safe_filename
 from .utils.filename_normalization import normalize_storage_filename
-from .utils.formatting import format_int as _format_int
+from .utils.formatting import format_int as _format_int, format_short_number
 from .utils.load_pb_file import parse_pb_file_preview, parse_pb_lines
 from .utils.pb_utils import parse_comments_from_meta as _parse_comments_from_meta
 from .utils.pb_utils import pb_depreciated_folder as _pb_depreciated_folder
@@ -2456,20 +2456,14 @@ def statistics_page():
         "votes": _format_int(totals.get("total_votes", 0)),
         "selected": _format_int(totals.get("total_selected_projects", 0)),
     }
-    # Build per-currency budget list for display
-    budgets_map: Dict[str, int] = totals.get("budget_by_currency", {}) or {}
-    budgets_list = [
-        {"currency": cur, "amount": _format_int(val)}
-        for cur, val in sorted(
-            budgets_map.items(), key=lambda kv: (kv[0] == "—", kv[0])
-        )
-    ]
+    formatted["budget"] = _format_int(round(totals["total_budget_eur"]))
+    formatted["budget_short"] = format_short_number(totals["total_budget_eur"])
     return render_template(
         "statistics.html",
         totals=totals,
         formatted=formatted,
         series=series,
-        budgets_list=budgets_list,
+        format_int=_format_int,
     )
 
 

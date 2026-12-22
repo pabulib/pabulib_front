@@ -15,6 +15,7 @@ from ..models import (
     PBFile,
     RefreshState,
 )
+from .statistics_service import build_statistics
 from ..utils.formatting import (
     format_budget,
     format_int,
@@ -50,7 +51,6 @@ _COMMENTS_CACHE: Optional[
         Dict[str, List[Dict[str, Any]]],
     ]
 ] = None
-_STATS_CACHE: Optional[Tuple[Dict[str, Any], Dict[str, Any]]] = None
 _CATEGORIES_CACHE: Optional[
     Tuple[
         Dict[str, List[str]],
@@ -441,10 +441,9 @@ def _db_signature() -> Optional[str]:
 
 
 def invalidate_caches() -> None:
-    global _TILES_CACHE, _COMMENTS_CACHE, _STATS_CACHE, _CATEGORIES_CACHE, _BENEFICIARIES_CACHE, _RULES_CACHE, _CITY_SLUG_CACHE
+    global _TILES_CACHE, _COMMENTS_CACHE, _CATEGORIES_CACHE, _BENEFICIARIES_CACHE, _RULES_CACHE, _CITY_SLUG_CACHE
     _TILES_CACHE = None
     _COMMENTS_CACHE = None
-    _STATS_CACHE = None
     _CATEGORIES_CACHE = None
     _BENEFICIARIES_CACHE = None
     _RULES_CACHE = None
@@ -1638,179 +1637,28 @@ def aggregate_rules_cached() -> Tuple[
 
 
 def aggregate_statistics_cached() -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    global _STATS_CACHE
-    db_sig = _db_signature()
-    if _STATS_CACHE is not None and getattr(_STATS_CACHE, "_db_sig", None) == db_sig:
-        return _STATS_CACHE
-
+    # The current dataset catalog is small. Reading these columns for each request
+    # also keeps statistics fresh across workers after an upload, edit or deletion.
     with get_session() as s:
-        q = s.query(PBFile)
-        if _sa_load_only:
-            q = q.options(
-                _sa_load_only(
-                    PBFile.country,
-                    PBFile.unit,
-                    PBFile.year,
-                    PBFile.num_projects,
-                    PBFile.num_votes,
-                    PBFile.num_selected_projects,
-                    PBFile.budget,
-                    PBFile.currency,
-                    PBFile.vote_type,
-                )
-            )
-        pb_files: List[PBFile] = q.filter(PBFile.is_current == True).all()  # noqa: E712
-
-        # Process data while still within the session context
-        total_files = len(pb_files)
-        countries = set()
-        cities = set()
-        sum_projects = 0
-        sum_votes = 0
-        sum_selected = 0
-        sum_budget = 0
-        budget_by_currency_total: Dict[str, int] = {}
-
-        by_year: Dict[str, int] = {}
-        votes_by_country: Dict[str, int] = {}
-        budget_by_country: Dict[str, int] = {}
-        budget_by_country_by_currency: Dict[str, Dict[str, int]] = {}
-        country_files: Dict[str, int] = {}
-        country_cities: Dict[str, set[str]] = {}
-        country_projects: Dict[str, int] = {}
-        vote_types: Dict[str, int] = {}
-        votes_by_city: Dict[str, int] = {}
-        votes_projects_scatter: List[Dict[str, Any]] = []
-
-        for r in pb_files:
-            country = r.country or ""
-            city = r.unit or ""
-            year = r.year
-            num_projects = int(r.num_projects or 0)
-            num_votes = int(r.num_votes or 0)
-            num_selected = int(r.num_selected_projects or 0)
-            budget = r.budget
-            currency = (r.currency or "").strip() or "—"
-            vtype = (r.vote_type or "").strip().lower() or "unknown"
-
-            if country:
-                countries.add(country)
-            if country or city:
-                cities.add((country, city))
-
-            sum_projects += num_projects
-            sum_votes += num_votes
-            sum_selected += num_selected
-
-            if num_projects or num_votes:
-                city_label = f"{city}, {country}".strip(", ")
-                votes_projects_scatter.append(
-                    {"x": num_projects, "y": num_votes, "label": city_label or "—"}
-                )
-            if isinstance(budget, int):
-                sum_budget += budget
-                budget_by_currency_total[currency] = (
-                    budget_by_currency_total.get(currency, 0) + budget
-                )
-
-            if year is not None:
-                by_year[str(year)] = by_year.get(str(year), 0) + 1
-            if country:
-                votes_by_country[country] = votes_by_country.get(country, 0) + num_votes
-                country_files[country] = country_files.get(country, 0) + 1
-                country_projects[country] = country_projects.get(country, 0) + num_projects
-                if city:
-                    country_cities.setdefault(country, set()).add(city)
-                if isinstance(budget, int):
-                    budget_by_country[country] = (
-                        budget_by_country.get(country, 0) + budget
-                    )
-                    by_cur = budget_by_country_by_currency.setdefault(currency, {})
-                    by_cur[country] = by_cur.get(country, 0) + budget
-            vote_types[vtype] = vote_types.get(vtype, 0) + 1
-
-            label = f"{country} – {city}".strip(" –")
-            votes_by_city[label] = votes_by_city.get(label, 0) + num_votes
-
-    # Process results after session closes
-    totals: Dict[str, Any] = {
-        "total_files": total_files,
-        "total_countries": len(countries),
-        "total_cities": len(cities),
-        "total_projects": sum_projects,
-        "total_votes": sum_votes,
-        "total_selected_projects": sum_selected,
-        "total_budget": sum_budget,
-        "budget_by_currency": budget_by_currency_total,
-    }
-
-    series_files_per_year = [{"label": y, "value": c} for y, c in by_year.items()]
-    try:
-        series_files_per_year.sort(key=lambda d: int(d["label"]))
-    except Exception:
-        series_files_per_year.sort(key=lambda d: str(d["label"]))
-
-    series: Dict[str, Any] = {
-        "files_per_year": series_files_per_year,
-        "votes_per_country": sorted(
-            [{"label": k, "value": v} for k, v in votes_by_country.items()],
-            key=lambda d: d["value"],
-            reverse=True,
-        ),
-        "budget_per_country": sorted(
-            [{"label": k, "value": v} for k, v in budget_by_country.items()],
-            key=lambda d: d["value"],
-            reverse=True,
-        ),
-        "budget_per_country_by_currency": {
-            cur: sorted(
-                [{"label": k, "value": v} for k, v in by_cur.items()],
-                key=lambda d: d["value"],
-                reverse=True,
-            )
-            for cur, by_cur in budget_by_country_by_currency.items()
-        },
-        "available_currencies": sorted(
-            list(budget_by_currency_total.keys()), key=lambda s: (s == "—", s)
-        ),
-        "budgets_by_currency": sorted(
-            [{"label": k, "value": v} for k, v in budget_by_currency_total.items()],
-            key=lambda d: d["value"],
-            reverse=True,
-        ),
-        "countries_summary": sorted(
-            [
-                {
-                    "label": country,
-                    "files": country_files.get(country, 0),
-                    "cities": len(country_cities.get(country, set())),
-                    "projects": country_projects.get(country, 0),
-                    "votes": votes_by_country.get(country, 0),
-                }
-                for country in country_files
-            ],
-            key=lambda d: d["votes"],
-            reverse=True,
-        ),
-        "vote_types": sorted(
-            [{"label": k, "value": v} for k, v in vote_types.items()],
-            key=lambda d: d["value"],
-            reverse=True,
-        ),
-        "top_cities_by_votes": sorted(
-            [{"label": k, "value": v} for k, v in votes_by_city.items()],
-            key=lambda d: d["value"],
-            reverse=True,
-        )[:15],
-        "votes_projects_scatter": votes_projects_scatter,
-    }
-
-    _STATS_CACHE = (totals, series)
-    try:
-        setattr(_STATS_CACHE, "_db_sig", db_sig)  # type: ignore[attr-defined]
-    except Exception:
-        pass
-    return _STATS_CACHE
+        files = s.query(
+            PBFile.file_name,
+            PBFile.country,
+            PBFile.unit,
+            PBFile.year,
+            PBFile.num_projects,
+            PBFile.num_votes,
+            PBFile.num_selected_projects,
+            PBFile.budget,
+            PBFile.currency,
+            PBFile.vote_type,
+            PBFile.rule_raw,
+            PBFile.first_ingested_at,
+            PBFile.ingested_at,
+            PBFile.has_category,
+            PBFile.has_beneficiaries,
+            PBFile.has_geo,
+        ).filter(PBFile.is_current == True).all()  # noqa: E712
+    return build_statistics(files)
 
 
 def debug_db_overview() -> Dict[str, Any]:
