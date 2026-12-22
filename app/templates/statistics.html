@@ -35,6 +35,12 @@
   .stats-table td { color: #334155; font-variant-numeric: tabular-nums; }
   .stats-table tr:last-child td { border-bottom: 0; }
   .stats-table tbody tr:hover { background: #f8fafc; }
+  .stats-page section[id] { scroll-margin-top: 5rem; }
+  .stats-section-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+  .stats-section-nav a { padding: .5rem .75rem; border: 1px solid var(--stats-line); border-radius: .5rem; background: white; color: #334155; font-size: .85rem; font-weight: 600; }
+  .stats-section-nav a:hover { color: #4338ca; border-color: #a5b4fc; }
+  .stats-control { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; font-size: .85rem; color: #475569; }
+  .stats-control select { min-width: 0; max-width: 100%; padding: .4rem .6rem; border: 1px solid #cbd5e1; border-radius: .4rem; background: white; font: inherit; color: #0f172a; }
   .stats-section-heading { font-size: 1.3rem; font-weight: 750; color: var(--stats-ink); margin-bottom: .85rem; }
   @media (min-width: 640px) { .stats-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (min-width: 1100px) { .stats-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -70,7 +76,11 @@
   </dl>
   <p class="text-xs text-slate-500 mb-8">Vote records are counted across files. A participant may appear in multiple files. The selected count uses <code>selected=1</code>.</p>
 
-  <section class="mb-9" aria-labelledby="budgetsHeading">
+  <nav class="stats-section-nav" aria-label="Statistics sections">
+    <a href="#budgets">Budgets</a><a href="#coverage">Coverage</a><a href="#voting">Voting formats</a><a href="#behavior">Voting behaviour</a>
+  </nav>
+
+  <section id="budgets" class="mb-9" aria-labelledby="budgetsHeading">
     <h2 id="budgetsHeading" class="stats-section-heading">Budgets in EUR</h2>
     <div class="stats-card mb-4 bg-slate-50">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
@@ -105,7 +115,7 @@
     </details>
   </section>
 
-  <section class="mb-9" aria-labelledby="coverageHeading">
+  <section id="coverage" class="mb-9" aria-labelledby="coverageHeading">
     <h2 id="coverageHeading" class="stats-section-heading">Library coverage</h2>
     <h3 class="text-base font-bold text-slate-900 mb-3">Countries and areas in the library</h3>
     <div class="stats-country-grid mb-4">
@@ -136,7 +146,7 @@
     </div>
   </section>
 
-  <section aria-labelledby="votingHeading">
+  <section id="voting" class="mb-9" aria-labelledby="votingHeading">
     <h2 id="votingHeading" class="stats-section-heading">Voting and project data</h2>
     <div class="stats-charts-grid mb-4">
       {{ chart('chartTypes', 'Ballot types', 'Distribution of dataset vote types.') }}
@@ -144,6 +154,52 @@
       {{ chart('chartFeatures', 'Additional project information', 'Files containing each optional field.') }}
       {{ chart('chartVotesProjects', 'Dataset size', 'Projects and vote records per file on logarithmic axes.') }}
     </div>
+  </section>
+
+  {% set behavior = series.behavior %}
+  <section id="behavior" aria-labelledby="behaviorHeading">
+    <h2 id="behaviorHeading" class="stats-section-heading">Voting behaviour</h2>
+    {% if behavior and behavior.behavior_records %}
+      <p class="text-sm text-slate-600 mb-4">Based on {{ format_int(behavior.behavior_records) }} vote records from the current library. Experimental datasets and identified synthetic or repeated records are excluded ({{ format_int(behavior.excluded_records) }} records). A participant can appear in more than one record.{% if behavior.files_analyzed < behavior.files_total %} Statistics are available for {{ format_int(behavior.files_analyzed) }} of {{ format_int(behavior.files_total) }} files.{% endif %}</p>
+      <div class="stats-charts-grid mb-4">
+        <article class="stats-card">
+          <h3 id="chartBallotLengthTitle">Number of projects per vote</h3>
+          <label class="stats-control" for="ballotType">Vote type <select id="ballotType"></select></label>
+          <p id="ballotLengthSample" aria-live="polite"></p>
+          <div class="stats-chart"><canvas id="chartBallotLength" role="img" aria-labelledby="chartBallotLengthTitle"></canvas></div>
+        </article>
+        {{ chart('chartOutcomeSupport', 'Support for selected projects', 'Records supporting at least one marked winner, among files with complete project outcomes. Selection codes 1–3 are included.') }}
+      </div>
+      {% if behavior.point_caps or behavior.point_totals %}
+        <h3 class="text-lg font-bold text-slate-900 mb-2">Cumulative voting</h3>
+        {% if behavior.positive_point_records %}
+          <p class="text-sm text-slate-600 mb-3"><strong class="text-indigo-700">{{ '%.1f'|format(100 * behavior.one_project_point_records / behavior.positive_point_records) }}%</strong> of cumulative records with positive points allocate them to a single project ({{ format_int(behavior.one_project_point_records) }} of {{ format_int(behavior.positive_point_records) }} records).</p>
+        {% endif %}
+        <div class="stats-charts-grid mb-2">
+          <article class="stats-card">
+            <h3 id="chartPointCapTitle">Recorded points vs file limit</h3>
+            <p>Share of records at, below or above the declared total point limit (<code>max_sum_points</code>).</p>
+            <div class="stats-chart"><canvas id="chartPointCap" role="img" aria-labelledby="chartPointCapTitle"></canvas></div>
+            {% if behavior.point_caps|selectattr("shared_district")|list %}<p>* Gdańsk has a shared five-point allowance across districts, stored in separate files. Part of a resident's allocation can appear in another file.</p>{% endif %}
+          </article>
+          <article class="stats-card">
+            <h3 id="chartPointTotalTitle">Points per cumulative record</h3>
+            <label class="stats-control" for="pointCap">File point limit <select id="pointCap"></select></label>
+            <p id="pointTotalSample" aria-live="polite"></p>
+            <div class="stats-chart"><canvas id="chartPointTotal" role="img" aria-labelledby="chartPointTotalTitle"></canvas></div>
+          </article>
+        </div>
+      {% endif %}
+      <h3 class="text-lg font-bold text-slate-900 mt-6 mb-2">Recorded demographics and voting channels</h3>
+      <p class="text-sm text-slate-600 mb-3">Coverage varies by city and edition. Each chart uses records containing the relevant field.</p>
+      <div class="stats-charts-grid mb-4">
+        {{ chart('chartAges', 'Age distribution', format_int(behavior.ages|sum(attribute='value')) ~ ' records with a numeric age between 0 and 120.') }}
+        {{ chart('chartSex', 'Recorded sex', format_int(behavior.sex|sum(attribute='value')) ~ ' records marked F or M.') }}
+        {{ chart('chartMethods', 'Voting method', format_int(behavior.methods|sum(attribute='value')) ~ ' records with an online or paper voting method.') }}
+      </div>
+    {% else %}
+      <p class="text-sm text-slate-500">Ballot statistics are currently unavailable.</p>
+    {% endif %}
   </section>
 </section>
 

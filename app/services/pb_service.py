@@ -1636,11 +1636,14 @@ def aggregate_rules_cached() -> Tuple[
     return _RULES_CACHE
 
 
-def aggregate_statistics_cached() -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def current_statistics_files():
     # The current dataset catalog is small. Reading these columns for each request
     # also keeps statistics fresh across workers after an upload, edit or deletion.
     with get_session() as s:
-        files = s.query(
+        return s.query(
+            PBFile.id,
+            PBFile.path,
+            PBFile.file_mtime,
             PBFile.file_name,
             PBFile.country,
             PBFile.unit,
@@ -1658,7 +1661,16 @@ def aggregate_statistics_cached() -> Tuple[Dict[str, Any], Dict[str, Any]]:
             PBFile.has_beneficiaries,
             PBFile.has_geo,
         ).filter(PBFile.is_current == True).all()  # noqa: E712
-    return build_statistics(files)
+
+
+def aggregate_statistics_cached(include_behavior: bool = False) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    files = current_statistics_files()
+    totals, series = build_statistics(files)
+    if include_behavior:
+        from .ballot_statistics_service import get_behavior_statistics
+
+        series["behavior"] = get_behavior_statistics(files)
+    return totals, series
 
 
 def debug_db_overview() -> Dict[str, Any]:

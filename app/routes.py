@@ -2446,7 +2446,7 @@ def details_page():
 
 @bp.route("/statistics")
 def statistics_page():
-    totals, series = _aggregate_statistics_cached()
+    totals, series = _aggregate_statistics_cached(include_behavior=True)
     # Provide some pre-formatted numbers for display
     formatted = {
         "files": _format_int(totals.get("total_files", 0)),
